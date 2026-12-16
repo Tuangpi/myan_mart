@@ -60,6 +60,10 @@ describe('buyer payment submission', () => {
     view(onChange);
     expect(await screen.findByText(data.instructions)).toBeInTheDocument();
     expect(screen.getByText(/Never submit a wallet PIN/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Transaction reference')).toHaveAttribute(
+      'placeholder',
+      'Example: KBZ-123456789',
+    );
     fireEvent.change(screen.getByLabelText('Transaction reference'), {
       target: { value: 'REF-123' },
     });

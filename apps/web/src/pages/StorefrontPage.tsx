@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useI18n, type StoreResponse, type ProductSummary, type Paginated } from '@myanmart/shared';
 import { I18nLayout } from '../layouts/I18nLayout';
 import { ApiRequestError, apiRequest } from '../lib/api-client';
@@ -61,9 +62,9 @@ function StorefrontContent({ slug }: { slug: string }) {
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
-      <a href="#/" className="text-primary hover:underline">
+      <Link to="/" className="text-primary hover:underline">
         {t('common.back')}
-      </a>
+      </Link>
       {loading ? (
         <p role="status">{t('common.loading')}</p>
       ) : error ? (
@@ -123,12 +124,12 @@ function StorefrontContent({ slug }: { slug: string }) {
                         </div>
                       )}
                       <h4 className="break-words font-semibold">
-                        <a
-                          href={`#/products/${encodeURIComponent(product.id)}`}
+                        <Link
+                          to={`/products/${encodeURIComponent(product.id)}`}
                           className="hover:underline"
                         >
                           {product.name}
-                        </a>
+                        </Link>
                       </h4>
                       {product.categoryName && (
                         <p className="text-sm text-neutral-600">{product.categoryName}</p>

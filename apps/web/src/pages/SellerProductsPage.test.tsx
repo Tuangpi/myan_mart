@@ -37,6 +37,11 @@ describe('seller products screen', () => {
   it('creates a draft with an image, edits stock, publishes and archives', async () => {
     render(<SellerProductsPage />);
     await screen.findByText('Tea');
+    expect(screen.getByLabelText('Name')).toHaveAttribute('placeholder', 'Example: Green tea');
+    expect(screen.getByLabelText('Description')).toHaveAttribute(
+      'placeholder',
+      'Describe the product, size, and key details',
+    );
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'New tea' } });
     fireEvent.change(screen.getByLabelText('Price (MMK)'), { target: { value: '2500' } });
     fireEvent.change(screen.getByLabelText('Image (PNG, JPEG or WebP)'), {

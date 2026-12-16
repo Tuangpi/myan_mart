@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { CheckCircle2, ImageOff, ShieldCheck, ShoppingBag, Store, Truck } from 'lucide-react';
 import { useI18n, type ProductDetail } from '@myanmart/shared';
 import { QuantityStepper } from '../components/QuantityStepper';
@@ -37,6 +38,7 @@ function resolveId(props: ProductDetailPageProps): string {
 function ProductDetailContent(props: ProductDetailPageProps) {
   const { t } = useI18n();
   const { user } = useAuth();
+  const navigate = useNavigate();
   const id = resolveId(props);
   const [product, setProduct] = useState<ProductDetail | null>(props.product ?? null);
   const [loading, setLoading] = useState(!props.product);
@@ -90,7 +92,7 @@ function ProductDetailContent(props: ProductDetailPageProps) {
       else addGuestCartItem(product.id, quantity);
       notifyCartUpdated();
       setCartMessage('cart.added');
-      if (goToCheckout) window.location.hash = user ? '#/checkout' : '#/cart';
+      if (goToCheckout) navigate(user ? '/checkout' : '/cart');
     } catch (err) {
       setCartFailed(true);
       setCartMessage(cartErrorKey(err));
@@ -110,7 +112,7 @@ function ProductDetailContent(props: ProductDetailPageProps) {
       <div className="py-16 text-center" role="alert">
         <h1 className="text-xl font-bold">{t('errors.notFound')}</h1>
         <Button asChild variant="outline" className="mt-5">
-          <a href="#/">{t('cart.continueShopping')}</a>
+          <Link to="/">{t('cart.continueShopping')}</Link>
         </Button>
       </div>
     );
@@ -119,9 +121,9 @@ function ProductDetailContent(props: ProductDetailPageProps) {
 
   return (
     <div className="space-y-6">
-      <a href="#/" className="text-sm font-semibold text-primary hover:underline">
+      <Link to="/" className="text-sm font-semibold text-primary hover:underline">
         ← {t('common.back')}
-      </a>
+      </Link>
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(20rem,.9fr)]">
         <section>
           <div className="aspect-square overflow-hidden rounded-3xl border border-border bg-muted shadow-sm">
@@ -164,8 +166,8 @@ function ProductDetailContent(props: ProductDetailPageProps) {
             <p className="mt-3 text-3xl font-black text-primary">{formatMMK(product.price)}</p>
           </div>
           <Card className="p-4">
-            <a
-              href={`#/stores/${encodeURIComponent(product.store.slug)}`}
+            <Link
+              to={`/stores/${encodeURIComponent(product.store.slug)}`}
               className="flex items-center gap-3"
             >
               <span className="grid size-10 place-items-center rounded-xl bg-secondary text-secondary-foreground">
@@ -177,7 +179,7 @@ function ProductDetailContent(props: ProductDetailPageProps) {
                 </span>
                 <span className="font-bold hover:text-primary">{product.store.name}</span>
               </span>
-            </a>
+            </Link>
           </Card>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span className="text-sm font-bold">{t('cart.quantity')}</span>
@@ -220,9 +222,9 @@ function ProductDetailContent(props: ProductDetailPageProps) {
                   {t(cartMessage)}
                 </span>
                 {!cartFailed && (
-                  <a href="#/cart" className="font-bold underline">
+                  <Link to="/cart" className="font-bold underline">
                     {t('cart.title')}
-                  </a>
+                  </Link>
                 )}
               </div>
             </div>

@@ -104,7 +104,18 @@ describe('checkout', () => {
   it('routes to checkout and renders the server quote', async () => {
     window.location.hash = '#/checkout';
     fetchMock.mockImplementation((url: string) =>
-      Promise.resolve(url === '/api/me' ? response({ id: 'u1', name: 'Buyer', email: 'buyer@example.com', phone: null, role: 'BUYER', status: 'ACTIVE' }) : response(quote)),
+      Promise.resolve(
+        url === '/api/me'
+          ? response({
+              id: 'u1',
+              name: 'Buyer',
+              email: 'buyer@example.com',
+              phone: null,
+              role: 'BUYER',
+              status: 'ACTIVE',
+            })
+          : response(quote),
+      ),
     );
     render(<App />);
     expect(await screen.findByText('Total: 5,500 MMK')).toBeInTheDocument();
@@ -118,6 +129,14 @@ describe('checkout', () => {
     fetchMock.mockResolvedValueOnce(response(quote)).mockResolvedValueOnce(response(order));
     render(<CheckoutPage />);
     await screen.findByLabelText('Recipient name');
+    expect(screen.getByLabelText('Recipient name')).toHaveAttribute(
+      'placeholder',
+      'Example: May Myint',
+    );
+    expect(screen.getByLabelText('Street address')).toHaveAttribute(
+      'placeholder',
+      'Example: No. 123, Main Street',
+    );
     fillForm();
     fireEvent.click(screen.getByRole('button', { name: 'Place order' }));
     expect(await screen.findByText('Order placed')).toBeInTheDocument();
@@ -239,6 +258,50 @@ describe('checkout', () => {
       expect(fetchMock).toHaveBeenLastCalledWith(
         '/api/orders',
         expect.objectContaining({ body: JSON.stringify({ address, paymentMethod: 'KBZPAY' }) }),
+      ),
+    );
+  });
+
+  it('prefills checkout from a saved address without changing the submitted order snapshot', async () => {
+    const savedAddress = {
+      id: 'address-1',
+      ...address,
+      notes: 'Call first',
+      createdAt: '2026-01-01T00:00:00Z',
+      updatedAt: '2026-01-01T00:00:00Z',
+    };
+    window.location.hash = '#/checkout';
+    fetchMock
+      .mockResolvedValueOnce(
+        response({
+          id: 'u1',
+          name: 'Buyer',
+          email: 'buyer@example.com',
+          phone: null,
+          role: 'BUYER',
+          status: 'ACTIVE',
+        }),
+      )
+      .mockResolvedValueOnce(response(quote))
+      .mockResolvedValueOnce(response([savedAddress]))
+      .mockResolvedValueOnce(response(order));
+    render(<App />);
+    await screen.findByLabelText('Recipient name');
+    fireEvent.change(screen.getByLabelText('Use a saved address'), {
+      target: { value: 'address-1' },
+    });
+    expect(screen.getByLabelText('Recipient name')).toHaveValue('Buyer One');
+    expect(screen.getByLabelText('Street address')).toHaveValue('123 Main Street');
+    fireEvent.click(screen.getByRole('button', { name: 'Place order' }));
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenLastCalledWith(
+        '/api/orders',
+        expect.objectContaining({
+          body: JSON.stringify({
+            address: { ...address, notes: 'Call first' },
+            paymentMethod: 'COD',
+          }),
+        }),
       ),
     );
   });

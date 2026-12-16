@@ -14,6 +14,12 @@
 - `order_items`: id, order_id, store_id, product_id, product_name, unit_price, quantity, subtotal, fulfillment_status, fulfillment_history (JSON array)
 - `payments`: id, order_id, method, amount, transaction_reference, receipt_url, status, verified_by, created_at
 - `order_status_history`: id, order_id, old_status, new_status, changed_by, created_at
+- `audit_logs`: actor_id, action, entity_type, entity_id, metadata, created_at
+- `verification_documents`: store_id, document_type, reference, review_note, reviewed_by, reviewed_at
+- `moderation_cases`: reporter_id, target_type, target_id, category, description, evidence, status, internal_note
+- `disputes`: order_id, opened_by_id, reason, evidence, status, decision_note, resolved_by
+- `appeals`: submitter_id, target_type, target_id, reason, evidence, status, decision_note
+- `payout_holds`: store_id, reason, active, created_by, released_by, released_at
 
 Use UUID primary keys, foreign keys, timestamps, appropriate indexes, and decimal or integer-safe monetary representation. Use MMK consistently.
 
@@ -92,6 +98,13 @@ Order list/detail routes return only orders belonging to the authenticated buyer
 - GET `/api/admin/payments`
 - GET `/api/admin/audit`
 - GET `/api/admin/reports`
+- GET `/api/admin/users`; PATCH `/api/admin/users/:id/status`; PATCH `/api/admin/users/:id/admin-role`
+- GET/PATCH `/api/admin/cases`
+- GET/PATCH `/api/admin/disputes`
+- GET/PATCH `/api/admin/appeals`
+- GET `/api/admin/payout-holds`; PATCH `/api/admin/stores/:id/payout-hold`
+
+Admin staff permissions are separate from the existing `ADMIN` account role. Existing admin accounts without an assigned staff role retain `SUPER_ADMIN` compatibility. Supported staff roles are Super Admin, Seller Verification, Trust & Safety, Support, Catalog Moderator, Finance, and Auditor. Sensitive changes require a reason and are written to the audit log. 2FA is intentionally not required in this version.
 
 ## Security
 - Verify ownership and role for every protected operation.

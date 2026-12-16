@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { CheckCircle2, CreditCard, Landmark, MapPin, Truck, WalletCards } from 'lucide-react';
 import {
   checkoutSchema,
@@ -6,6 +7,7 @@ import {
   useI18n,
   type CheckoutQuote,
   type OrderResponse,
+  type SavedAddress,
 } from '@myanmart/shared';
 import { CheckoutProgress } from '../components/CheckoutProgress';
 import { Button } from '../components/ui/button';
@@ -14,6 +16,8 @@ import { Input } from '../components/ui/input';
 import { I18nLayout } from '../layouts/I18nLayout';
 import { formatMMK } from '../lib/format';
 import { checkoutErrorKey, requestOrder } from '../lib/orders';
+import { apiRequest } from '../lib/api-client';
+import { useAuth } from '../contexts/auth-context';
 
 const fields = ['recipientName', 'phone', 'region', 'city', 'address', 'notes'] as const;
 const paymentIcons = {
@@ -66,6 +70,7 @@ function OrderSummary({ quote }: { quote: CheckoutQuote }) {
 
 function CheckoutContent() {
   const { t } = useI18n();
+  const { user } = useAuth();
   const [quote, setQuote] = useState<CheckoutQuote | null>(null);
   const [order, setOrder] = useState<OrderResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -73,6 +78,16 @@ function CheckoutContent() {
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
   const [paymentMethod, setPaymentMethod] = useState('COD');
+  const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>([]);
+  const [selectedAddressId, setSelectedAddressId] = useState('');
+  const [deliveryAddress, setDeliveryAddress] = useState({
+    recipientName: '',
+    phone: '',
+    region: '',
+    city: '',
+    address: '',
+    notes: '',
+  });
   const submitting = useRef(false);
 
   useEffect(() => {
@@ -92,6 +107,19 @@ function CheckoutContent() {
       });
     return () => controller.abort();
   }, [reload]);
+
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    apiRequest<SavedAddress[]>('/api/addresses')
+      .then((items) => {
+        if (!cancelled && Array.isArray(items)) setSavedAddresses(items);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
 
   const blocked =
     !quote ||
@@ -113,10 +141,10 @@ function CheckoutContent() {
           )}
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             <Button asChild>
-              <a href={`#/orders/${encodeURIComponent(order.id)}`}>{t('ordersPage.details')}</a>
+              <Link to={`/orders/${encodeURIComponent(order.id)}`}>{t('ordersPage.details')}</Link>
             </Button>
             <Button asChild variant="outline">
-              <a href="#/">{t('cart.continueShopping')}</a>
+              <Link to="/">{t('cart.continueShopping')}</Link>
             </Button>
           </div>
         </section>
@@ -188,7 +216,7 @@ function CheckoutContent() {
           <Card className="p-10 text-center">
             <h2 className="text-xl font-black">{t('cart.noItems')}</h2>
             <Button asChild className="mt-5">
-              <a href="#/">{t('cart.continueShopping')}</a>
+              <Link to="/">{t('cart.continueShopping')}</Link>
             </Button>
           </Card>
         ) : (
@@ -231,6 +259,37 @@ function CheckoutContent() {
                     <h2 className="text-lg font-black">{t('checkout.address')}</h2>
                   </div>
                   <div className="mt-5 grid gap-4 sm:grid-cols-2">
+                    {savedAddresses.length > 0 && (
+                      <label className="grid gap-1.5 sm:col-span-2">
+                        <span className="text-sm font-semibold">{t('account.savedAddress')}</span>
+                        <select
+                          className="h-10 rounded-xl border border-input bg-background px-3 text-sm"
+                          value={selectedAddressId}
+                          onChange={(event) => {
+                            const selected = savedAddresses.find(
+                              (item) => item.id === event.target.value,
+                            );
+                            setSelectedAddressId(event.target.value);
+                            if (selected)
+                              setDeliveryAddress({
+                                recipientName: selected.recipientName,
+                                phone: selected.phone,
+                                region: selected.region,
+                                city: selected.city,
+                                address: selected.address,
+                                notes: selected.notes ?? '',
+                              });
+                          }}
+                        >
+                          <option value="">{t('account.newAddress')}</option>
+                          {savedAddresses.map((item) => (
+                            <option key={item.id} value={item.id}>
+                              {item.recipientName} — {item.city}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
                     {fields.map((field) => (
                       <label
                         key={field}
@@ -242,6 +301,14 @@ function CheckoutContent() {
                         <Input
                           name={field}
                           type={field === 'phone' ? 'tel' : 'text'}
+                          value={deliveryAddress[field]}
+                          onChange={(event) =>
+                            setDeliveryAddress((value) => ({
+                              ...value,
+                              [field]: event.target.value,
+                            }))
+                          }
+                          placeholder={t(`checkoutPage.${field}Placeholder`)}
                           required={field !== 'notes'}
                           minLength={
                             field === 'recipientName'

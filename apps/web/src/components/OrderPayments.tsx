@@ -115,6 +115,7 @@ export function OrderPayments({ orderId, onChange }: { orderId: string; onChange
                     <input
                       className="block border p-2"
                       name="transactionReference"
+                      placeholder={t('payment.referencePlaceholder')}
                       required
                       maxLength={200}
                       disabled={busy}

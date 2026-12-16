@@ -11,9 +11,11 @@ describe('admin authorization and reports', () => {
   const buyerEmail = `admin-auth-buyer-${Date.now()}@test.local`;
   const sellerEmail = `admin-auth-seller-${Date.now()}@test.local`;
   const adminEmail = `admin-auth-admin-${Date.now()}@test.local`;
+  const safetyEmail = `admin-auth-safety-${Date.now()}@test.local`;
   let buyerToken = '';
   let sellerToken = '';
   let adminToken = '';
+  let safetyToken = '';
 
   beforeAll(async () => {
     const buyerRes = await request(app).post('/api/register').send({
@@ -43,13 +45,41 @@ describe('admin authorization and reports', () => {
     await prisma.user.update({ where: { id: adminRes.body.data.user.id }, data: { role: 'ADMIN' } });
     const adminLogin = await request(app).post('/api/login').send({ email: adminEmail, password });
     adminToken = adminLogin.body.data.token;
+
+    const safetyRes = await request(app).post('/api/register').send({
+      name: 'Safety Admin', email: safetyEmail, phone: '09888888888', password,
+    });
+    await prisma.user.update({ where: { id: safetyRes.body.data.user.id }, data: { role: 'ADMIN', adminRole: 'TRUST_SAFETY' } });
+    safetyToken = (await request(app).post('/api/login').send({ email: safetyEmail, password })).body.data.token;
   });
 
   afterAll(async () => {
     await prisma.user.deleteMany({
-      where: { email: { in: [buyerEmail, sellerEmail, adminEmail] } },
+      where: { email: { in: [buyerEmail, sellerEmail, adminEmail, safetyEmail] } },
     });
     await prisma.$disconnect();
+  });
+
+  it('requires a reason, records an audit entry, and enforces scoped admin access', async () => {
+    const buyer = await prisma.user.findUniqueOrThrow({ where: { email: buyerEmail } });
+    expect((await request(app)
+      .patch(`/api/admin/users/${buyer.id}/status`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ status: 'RESTRICTED' })).status).toBe(422);
+
+    const updated = await request(app)
+      .patch(`/api/admin/users/${buyer.id}/status`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ status: 'RESTRICTED', reason: 'Repeated fake orders' });
+    expect(updated.status).toBe(200);
+    expect(updated.body.data.status).toBe('RESTRICTED');
+    expect(await prisma.auditLog.findFirst({ where: { entityId: buyer.id, action: 'user.status.updated' } })).toMatchObject({
+      metadata: expect.objectContaining({ reason: 'Repeated fake orders' }),
+    });
+    await prisma.user.update({ where: { id: buyer.id }, data: { status: 'ACTIVE' } });
+
+    expect((await request(app).get('/api/admin/cases').set('Authorization', `Bearer ${safetyToken}`)).status).toBe(200);
+    expect((await request(app).get('/api/admin/products').set('Authorization', `Bearer ${safetyToken}`)).status).toBe(403);
   });
 
   const getRoutes = [

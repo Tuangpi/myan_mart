@@ -78,15 +78,22 @@ export async function updateAdminProductStatus(req: Request, res: Response, next
       published: 'ACTIVE',
       archive: 'ARCHIVED',
       archived: 'ARCHIVED',
+      hide: 'HIDDEN',
+      hidden: 'HIDDEN',
+      reject: 'REJECTED',
+      rejected: 'REJECTED',
+      review: 'PENDING_REVIEW',
       draft: 'DRAFT',
     };
     const actionValue = raw.action ?? raw.operation ?? raw.decision;
     const statusFromAction = typeof actionValue === 'string' ? actionMap[actionValue.toLowerCase()] : undefined;
     const normalized = {
       status: raw.status ?? raw.productStatus ?? raw.state ?? statusFromAction,
+      reason: raw.reason,
     };
     const body = adminProductStatusSchema.safeParse(normalized);
     if (!body.success) throw body.error;
+    if (!body.data.reason) throw AppError.unprocessable('A reason is required for product moderation changes');
     const existing = await getPrisma().product.findUnique({ where: { id: params.data.id } });
     if (!existing) throw AppError.notFound('Product not found');
     const product = await getPrisma().product.update({
@@ -101,7 +108,7 @@ export async function updateAdminProductStatus(req: Request, res: Response, next
         action: 'product.status.updated',
         entityType: 'product',
         entityId: params.data.id,
-        metadata: { status: body.data.status, storeId: product.storeId },
+        metadata: { previousStatus: existing.status, status: body.data.status, storeId: product.storeId, reason: body.data.reason },
       },
     });
     res.json({

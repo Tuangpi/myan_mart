@@ -44,6 +44,7 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
       email: user.email,
       phone: user.phone,
       role: user.role,
+      adminRole: user.adminRole,
       status: user.status,
       storeId: null,
     };
@@ -51,6 +52,35 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
   } catch (err) {
     next(err);
   }
+}
+
+export type AdminPermission =
+  | 'USERS'
+  | 'SELLERS'
+  | 'TRUST_SAFETY'
+  | 'CATALOG'
+  | 'FINANCE'
+  | 'AUDIT'
+  | 'STAFF';
+
+const adminPermissions: Record<string, readonly AdminPermission[]> = {
+  SUPER_ADMIN: ['USERS', 'SELLERS', 'TRUST_SAFETY', 'CATALOG', 'FINANCE', 'AUDIT', 'STAFF'],
+  SELLER_VERIFICATION: ['SELLERS'],
+  TRUST_SAFETY: ['USERS', 'TRUST_SAFETY'],
+  SUPPORT: ['USERS', 'TRUST_SAFETY'],
+  CATALOG_MODERATOR: ['CATALOG'],
+  FINANCE: ['FINANCE'],
+  AUDITOR: ['AUDIT'],
+};
+
+export function requireAdminPermission(...permissions: AdminPermission[]) {
+  return (req: Request, _res: Response, next: NextFunction): void => {
+    if (!req.user || req.user.role !== 'ADMIN') return next(AppError.forbidden());
+    const role = req.user.adminRole ?? 'SUPER_ADMIN';
+    const allowed = adminPermissions[role] ?? [];
+    if (!permissions.some((permission) => allowed.includes(permission))) return next(AppError.forbidden());
+    next();
+  };
 }
 
 export function requireRole(...roles: UserRole[]) {

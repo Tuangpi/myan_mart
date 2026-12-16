@@ -1,13 +1,13 @@
 export const USER_ROLES = ['BUYER', 'SELLER', 'ADMIN'] as const;
 export type UserRole = (typeof USER_ROLES)[number];
 
-export const USER_STATUSES = ['ACTIVE', 'SUSPENDED', 'DELETED'] as const;
+export const USER_STATUSES = ['ACTIVE', 'RESTRICTED', 'SUSPENDED', 'BANNED', 'DELETED'] as const;
 export type UserStatus = (typeof USER_STATUSES)[number];
 
-export const STORE_STATUSES = ['PENDING', 'APPROVED', 'REJECTED', 'SUSPENDED'] as const;
+export const STORE_STATUSES = ['PENDING', 'APPROVED', 'REJECTED', 'SUSPENDED', 'BANNED'] as const;
 export type StoreStatus = (typeof STORE_STATUSES)[number];
 
-export const PRODUCT_STATUSES = ['DRAFT', 'ACTIVE', 'ARCHIVED'] as const;
+export const PRODUCT_STATUSES = ['DRAFT', 'PENDING_REVIEW', 'ACTIVE', 'HIDDEN', 'REJECTED', 'ARCHIVED'] as const;
 export type ProductStatus = (typeof PRODUCT_STATUSES)[number];
 
 export const ORDER_STATUSES = [

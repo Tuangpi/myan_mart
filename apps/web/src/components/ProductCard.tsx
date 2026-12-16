@@ -1,5 +1,6 @@
 import { ShoppingBag, Store } from 'lucide-react';
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useI18n, type ProductSummary } from '@myanmart/shared';
 import { useAuth } from '../contexts/auth-context';
 import { cartErrorKey, requestCart } from '../lib/cart';
@@ -35,8 +36,8 @@ export function ProductCard({ product }: { product: ProductSummary }) {
 
   return (
     <Card className="group flex h-full flex-col overflow-hidden transition-all hover:-translate-y-0.5 hover:shadow-md">
-      <a
-        href={`#/products/${encodeURIComponent(product.id)}`}
+      <Link
+        to={`/products/${encodeURIComponent(product.id)}`}
         className="relative block aspect-square overflow-hidden bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
       >
         {product.thumbnailUrl ? (
@@ -58,30 +59,30 @@ export function ProductCard({ product }: { product: ProductSummary }) {
         >
           {inStock ? t('catalogPage.inStock', { count: product.stock }) : t('product.outOfStock')}
         </Badge>
-      </a>
+      </Link>
       <div className="flex flex-1 flex-col p-4">
         {product.categoryName && (
           <span className="mb-2 text-xs font-bold uppercase tracking-wide text-muted-foreground">
             {product.categoryName}
           </span>
         )}
-        <a
-          href={`#/products/${encodeURIComponent(product.id)}`}
+        <Link
+          to={`/products/${encodeURIComponent(product.id)}`}
           className="line-clamp-2 font-bold leading-5 text-foreground hover:text-primary"
         >
           {product.name}
-        </a>
+        </Link>
         <p className="mt-2 text-lg font-black text-primary">{formatMMK(product.price)}</p>
-        <a
-          href={`#/stores/${encodeURIComponent(product.storeSlug)}`}
+        <Link
+          to={`/stores/${encodeURIComponent(product.storeSlug)}`}
           className="mt-1 inline-flex w-fit items-center gap-1 text-xs font-medium text-muted-foreground hover:text-primary"
         >
           <Store className="size-3.5" />
           {product.storeName}
-        </a>
+        </Link>
         <div className="mt-4 flex items-center gap-2">
           <Button asChild variant="outline" size="sm" className="flex-1">
-            <a href={`#/products/${encodeURIComponent(product.id)}`}>{t('common.view')}</a>
+            <Link to={`/products/${encodeURIComponent(product.id)}`}>{t('common.view')}</Link>
           </Button>
           <Button
             type="button"

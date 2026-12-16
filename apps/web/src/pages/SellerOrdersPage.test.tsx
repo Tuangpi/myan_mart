@@ -44,7 +44,16 @@ beforeEach(() => {
   vi.spyOn(window, 'confirm').mockReturnValue(true);
   fetchMock.mockImplementation((path: string, options: RequestInit) => {
     if (path === '/api/me') {
-      return Promise.resolve(response({ id: 'seller', name: 'Seller', email: 'seller@example.com', phone: null, role: 'SELLER', status: 'ACTIVE' }));
+      return Promise.resolve(
+        response({
+          id: 'seller',
+          name: 'Seller',
+          email: 'seller@example.com',
+          phone: null,
+          role: 'SELLER',
+          status: 'ACTIVE',
+        }),
+      );
     }
     if (options.method === 'PATCH') return Promise.resolve(response({}));
     if (path.includes('sales-summary'))
@@ -76,7 +85,10 @@ describe('seller order board', () => {
     const button = screen.getByRole('button', { name: 'Processing' });
     vi.mocked(window.confirm).mockReturnValueOnce(false);
     fireEvent.click(button);
-    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      '/api/seller/orders/o1/status',
+      expect.objectContaining({ method: 'PATCH' }),
+    );
     fireEvent.click(button);
     await waitFor(() =>
       expect(fetchMock).toHaveBeenCalledWith(
@@ -88,11 +100,20 @@ describe('seller order board', () => {
         }),
       ),
     );
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(8));
+    expect(
+      fetchMock.mock.calls.filter(
+        ([path, options]) => path === '/api/seller/orders/o1/status' && options.method === 'PATCH',
+      ),
+    ).toHaveLength(1);
   });
   it('edits instructions and paginates', async () => {
     render(<SellerOrdersPage />);
-    fireEvent.change(await screen.findByLabelText('KBZPay (manual transfer)'), {
+    const instructions = await screen.findByLabelText('KBZPay (manual transfer)');
+    expect(instructions).toHaveAttribute(
+      'placeholder',
+      'Example: Account name, account number, and transfer note',
+    );
+    fireEvent.change(instructions, {
       target: { value: 'New account' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Save instructions' }));

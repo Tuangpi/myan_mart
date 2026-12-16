@@ -141,6 +141,7 @@ function ReviewContent({ role }: { role: 'admin' | 'seller' }) {
                   required
                   maxLength={200}
                   name="transactionReference"
+                  placeholder={t('payment.refundReferencePlaceholder')}
                   disabled={busy}
                 />
               </label>

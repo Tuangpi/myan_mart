@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { AlertTriangle, ArrowRight, ShoppingBag, Store, Trash2 } from 'lucide-react';
 import { useI18n, type CartResponse } from '@myanmart/shared';
 import { QuantityStepper } from '../components/QuantityStepper';
@@ -105,10 +106,10 @@ function CartContent() {
           <h1 className="mt-1 text-3xl font-black">{t('cart.title')}</h1>
         </div>
         <Button asChild variant="outline">
-          <a href="#/">
+          <Link to="/">
             <ShoppingBag className="size-4" />
             {t('layout.nav.catalog')}
-          </a>
+          </Link>
         </Button>
       </div>
       {!user && (
@@ -139,10 +140,10 @@ function CartContent() {
             <h2 className="mt-4 text-xl font-black">{t('cart.noItems')}</h2>
             <p className="mt-2 text-sm text-muted-foreground">{t('commerce.emptyCartHint')}</p>
             <Button asChild className="mt-6">
-              <a href="#/">
+              <Link to="/">
                 {t('cart.continueShopping')}
                 <ArrowRight className="size-4" />
-              </a>
+              </Link>
             </Button>
           </section>
         ) : (
@@ -152,19 +153,19 @@ function CartContent() {
                 <Card key={group.storeSlug} className="overflow-hidden">
                   <div className="flex items-center gap-2 border-b border-border bg-muted/50 px-4 py-3 text-sm font-bold">
                     <Store className="size-4 text-primary" />
-                    <a
+                    <Link
                       className="hover:text-primary"
-                      href={`#/stores/${encodeURIComponent(group.storeSlug)}`}
+                      to={`/stores/${encodeURIComponent(group.storeSlug)}`}
                     >
                       {group.storeName}
-                    </a>
+                    </Link>
                   </div>
                   <ul className="divide-y divide-border">
                     {group.items.map((item) => (
                       <li key={item.id} className="p-4">
                         <div className="flex gap-4">
-                          <a
-                            href={`#/products/${encodeURIComponent(item.productId)}`}
+                          <Link
+                            to={`/products/${encodeURIComponent(item.productId)}`}
                             className="size-20 shrink-0 overflow-hidden rounded-xl bg-muted"
                           >
                             {item.thumbnailUrl ? (
@@ -178,14 +179,14 @@ function CartContent() {
                                 <ShoppingBag className="size-5" />
                               </span>
                             )}
-                          </a>
+                          </Link>
                           <div className="min-w-0 flex-1">
-                            <a
-                              href={`#/products/${encodeURIComponent(item.productId)}`}
+                            <Link
+                              to={`/products/${encodeURIComponent(item.productId)}`}
                               className="font-bold hover:text-primary"
                             >
                               {item.name}
-                            </a>
+                            </Link>
                             <p className="mt-1 text-sm font-bold text-primary">
                               {formatMMK(item.unitPrice)}
                             </p>
@@ -299,10 +300,10 @@ function CartContent() {
                   size="lg"
                   disabled={busy || checkoutBlocked}
                 >
-                  <a href="#/checkout">
+                  <Link to="/checkout">
                     {t('cart.checkout')}
                     <ArrowRight className="size-4" />
-                  </a>
+                  </Link>
                 </Button>
                 {checkoutBlocked && (
                   <p className="mt-3 text-xs font-semibold text-destructive">

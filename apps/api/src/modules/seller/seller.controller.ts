@@ -128,12 +128,14 @@ export async function updateSellerStatus(req: Request, res: Response, next: Next
     const statusFromAction = typeof actionValue === 'string' ? actionMap[actionValue.toLowerCase()] : undefined;
     const normalized = {
       status: raw.status ?? raw.storeStatus ?? raw.sellerStatus ?? raw.state ?? statusFromAction,
+      reason: raw.reason,
     };
     const parsed = adminSellerStatusSchema.safeParse(normalized);
     if (!parsed.success) {
       throw parsed.error;
     }
     const input: AdminSellerStatusInput = parsed.data;
+    if (!input.reason) throw AppError.unprocessable('A reason is required for seller status changes');
 
     const id = String(req.params.id);
 
@@ -169,7 +171,7 @@ export async function updateSellerStatus(req: Request, res: Response, next: Next
         action: 'seller.status.updated',
         entityType: 'store',
         entityId: store.id,
-        metadata: { status: input.status, ownerId: store.ownerId },
+        metadata: { previousStatus: store.status, status: input.status, ownerId: store.ownerId, reason: input.reason },
       },
     });
 

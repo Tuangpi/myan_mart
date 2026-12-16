@@ -2,7 +2,13 @@ import { hashPassword, verifyPassword } from '../../lib/password.js';
 import { signToken } from '../../lib/jwt.js';
 import { getPrisma } from '../../lib/prisma.js';
 import { AppError } from '../../lib/errors.js';
-import { loginSchema, registerSchema } from '@myanmart/shared';
+import {
+  loginSchema,
+  registerSchema,
+  savedAddressIdParamSchema,
+  savedAddressSchema,
+  updateProfileSchema,
+} from '@myanmart/shared';
 import type { NextFunction, Request, Response } from 'express';
 import type { LoginInput, RegisterInput } from '@myanmart/shared';
 
@@ -38,6 +44,7 @@ export async function register(req: Request, res: Response, next: NextFunction):
       email: user.email,
       phone: user.phone,
       role: user.role,
+      adminRole: user.adminRole,
       status: user.status,
       storeId: null,
     };
@@ -71,8 +78,8 @@ export async function login(req: Request, res: Response, next: NextFunction): Pr
       throw AppError.unauthorized('Invalid email or password');
     }
 
-    if (user.status === 'SUSPENDED') {
-      throw AppError.forbidden('Your account has been suspended');
+    if (user.status !== 'ACTIVE') {
+      throw AppError.forbidden('Your account is not active');
     }
 
     const valid = await verifyPassword(input.password, user.passwordHash);
@@ -86,6 +93,7 @@ export async function login(req: Request, res: Response, next: NextFunction): Pr
       email: user.email,
       phone: user.phone,
       role: user.role,
+      adminRole: user.adminRole,
       status: user.status,
       storeId: null,
     };
@@ -128,6 +136,7 @@ export async function getMe(req: Request, res: Response, next: NextFunction): Pr
         email: true,
         phone: true,
         role: true,
+        adminRole: true,
         status: true,
         stores: {
           select: { id: true, name: true, status: true },
@@ -149,13 +158,135 @@ export async function getMe(req: Request, res: Response, next: NextFunction): Pr
       email: user.email,
       phone: user.phone,
       role: user.role,
+      adminRole: user.adminRole,
       status: user.status,
       storeId: store?.id ?? null,
-      store: store
-        ? { id: store.id, name: store.name, status: store.status }
-        : null,
+      store: store ? { id: store.id, name: store.name, status: store.status } : null,
     };
     res.json({ success: true, data: authUser });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function updateMe(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    if (!req.user) throw AppError.unauthorized();
+    const parsed = updateProfileSchema.safeParse(req.body);
+    if (!parsed.success) throw parsed.error;
+
+    const user = await getPrisma().user.update({
+      where: { id: req.user.id },
+      data: parsed.data,
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        phone: true,
+        role: true,
+        adminRole: true,
+        status: true,
+        stores: {
+          select: { id: true, name: true, status: true },
+          where: { status: 'APPROVED' },
+          orderBy: { createdAt: 'asc' },
+        },
+      },
+    });
+    const store = user.stores[0];
+    res.json({
+      success: true,
+      data: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        phone: user.phone,
+        role: user.role,
+        adminRole: user.adminRole,
+        status: user.status,
+        storeId: store?.id ?? null,
+        store: store ? { id: store.id, name: store.name, status: store.status } : null,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function listAddresses(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    if (!req.user) throw AppError.unauthorized();
+    const addresses = await getPrisma().address.findMany({
+      where: { userId: req.user.id },
+      orderBy: { updatedAt: 'desc' },
+    });
+    res.json({ success: true, data: addresses });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function createAddress(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    if (!req.user) throw AppError.unauthorized();
+    const parsed = savedAddressSchema.safeParse(req.body);
+    if (!parsed.success) throw parsed.error;
+    const address = await getPrisma().address.create({
+      data: { userId: req.user.id, ...parsed.data, notes: parsed.data.notes || null },
+    });
+    res.status(201).json({ success: true, data: address });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function updateAddress(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    if (!req.user) throw AppError.unauthorized();
+    const params = savedAddressIdParamSchema.safeParse(req.params);
+    const parsed = savedAddressSchema.safeParse(req.body);
+    if (!params.success) throw params.error;
+    if (!parsed.success) throw parsed.error;
+    const existing = await getPrisma().address.findFirst({
+      where: { id: params.data.id, userId: req.user.id },
+    });
+    if (!existing) throw AppError.notFound('Address not found');
+    const address = await getPrisma().address.update({
+      where: { id: existing.id },
+      data: { ...parsed.data, notes: parsed.data.notes || null },
+    });
+    res.json({ success: true, data: address });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function deleteAddress(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    if (!req.user) throw AppError.unauthorized();
+    const params = savedAddressIdParamSchema.safeParse(req.params);
+    if (!params.success) throw params.error;
+    const deleted = await getPrisma().address.deleteMany({
+      where: { id: params.data.id, userId: req.user.id },
+    });
+    if (!deleted.count) throw AppError.notFound('Address not found');
+    res.json({ success: true, data: { id: params.data.id } });
   } catch (err) {
     next(err);
   }

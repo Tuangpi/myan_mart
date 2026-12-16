@@ -1,18 +1,25 @@
 import { PrismaClient, UserRole, CategoryStatus, StoreStatus, ProductStatus } from '@prisma/client';
+import bcrypt from 'bcryptjs';
 
 const prisma = new PrismaClient();
 
 async function main() {
+  const [adminPasswordHash, userPasswordHash] = await Promise.all([
+    bcrypt.hash('admin12345', 12),
+    bcrypt.hash('user12345', 12),
+  ]);
+
   // Admin user
   const admin = await prisma.user.upsert({
-    where: { email: 'admin@myanmart.mm' },
-    update: {},
+    where: { email: 'admin@gmail.com' },
+    update: { passwordHash: adminPasswordHash, adminRole: 'SUPER_ADMIN' },
     create: {
       name: 'Admin User',
-      email: 'admin@myanmart.mm',
+      email: 'admin@gmail.com',
       phone: '+959000000000',
-      passwordHash: '$2b$10$placeholder.hash.for.seed.only',
+      passwordHash: adminPasswordHash,
       role: UserRole.ADMIN,
+      adminRole: 'SUPER_ADMIN',
       status: 'ACTIVE',
     },
   });
@@ -39,16 +46,20 @@ async function main() {
       }),
     ),
   );
+  const [electronics, fashion, homeLiving, foodBeverages] = categories;
+  if (!electronics || !fashion || !homeLiving || !foodBeverages) {
+    throw new Error('Expected demo categories to be available after seeding.');
+  }
 
   // Demo seller
   const seller = await prisma.user.upsert({
     where: { email: 'seller@myanmart.mm' },
-    update: {},
+    update: { passwordHash: userPasswordHash },
     create: {
       name: 'Demo Seller',
       email: 'seller@myanmart.mm',
       phone: '+959111111111',
-      passwordHash: '$2b$10$placeholder.hash.for.seed.only',
+      passwordHash: userPasswordHash,
       role: UserRole.SELLER,
       status: 'ACTIVE',
     },
@@ -68,9 +79,6 @@ async function main() {
   });
 
   // Demo products
-  const electronics = categories.find((c) => c.slug === 'electronics') ?? categories[0];
-  const fashion = categories.find((c) => c.slug === 'fashion') ?? categories[1];
-
   await prisma.product.upsert({
     where: { slug: 'wireless-headphones' },
     update: {},
@@ -79,7 +87,8 @@ async function main() {
       categoryId: electronics.id,
       name: 'Wireless Headphones',
       slug: 'wireless-headphones',
-      description: 'High-quality wireless headphones with 30-hour battery life and active noise cancellation.',
+      description:
+        'High-quality wireless headphones with 30-hour battery life and active noise cancellation.',
       price: 89000,
       stock: 50,
       status: ProductStatus.ACTIVE,
@@ -97,7 +106,7 @@ async function main() {
     update: {},
     create: {
       storeId: store.id,
-      categoryId: categories.find((c) => c.slug === 'food-beverages')?.id ?? categories[3].id,
+      categoryId: foodBeverages.id,
       name: 'Premium Coffee Beans',
       slug: 'premium-coffee-beans',
       description: 'Single-origin Arabica coffee beans, medium roast, 500g bag.',
@@ -133,7 +142,7 @@ async function main() {
     update: {},
     create: {
       storeId: store.id,
-      categoryId: categories.find((c) => c.slug === 'home-living')?.id ?? categories[2].id,
+      categoryId: homeLiving.id,
       name: 'Organic Coconut Oil',
       slug: 'organic-coconut-oil',
       description: 'Cold-pressed organic coconut oil, 1L bottle. Perfect for cooking and skincare.',
@@ -145,6 +154,68 @@ async function main() {
       },
     },
   });
+
+  // Additional catalog inventory for pagination and landing-page data testing.
+  // Stable slugs make this idempotent: rerunning the seed does not duplicate products.
+  const productPrefixes = [
+    'Classic',
+    'Premium',
+    'Everyday',
+    'Modern',
+    'Essential',
+    'Signature',
+    'Comfort',
+    'Smart',
+    'Natural',
+    'Travel',
+  ];
+  const productTypes = [
+    'Bluetooth Speaker',
+    'Cotton T-Shirt',
+    'Ceramic Mug',
+    'Green Tea Pack',
+    'Face Cleanser',
+    'Notebook Set',
+    'Phone Stand',
+    'Canvas Tote Bag',
+    'Storage Basket',
+    'Coffee Dripper',
+    'Hand Cream',
+    'Desk Lamp',
+  ];
+
+  const catalogProducts = Array.from({ length: 120 }, (_, index) => {
+    const productNumber = index + 1;
+    const prefix = productPrefixes[index % productPrefixes.length];
+    const productType = productTypes[index % productTypes.length];
+    const category = categories[index % categories.length]!;
+    const slug = `demo-catalog-product-${String(productNumber).padStart(3, '0')}`;
+
+    return prisma.product.upsert({
+      where: { slug },
+      update: {},
+      create: {
+        storeId: store.id,
+        categoryId: category.id,
+        name: `${prefix} ${productType} ${productNumber}`,
+        slug,
+        description: `Demo catalog product ${productNumber}. Seeded for catalog pagination and product-grid testing.`,
+        price: 3500 + ((index * 2750) % 120000),
+        stock: (index * 7) % 61,
+        status: ProductStatus.ACTIVE,
+        images: {
+          create: [
+            {
+              imageUrl: `https://placehold.co/600x600?text=Product+${productNumber}`,
+              sortOrder: 0,
+            },
+          ],
+        },
+      },
+    });
+  });
+
+  await Promise.all(catalogProducts);
 
   console.log('Seed complete:', {
     admin: { id: admin.id, email: admin.email, role: admin.role },

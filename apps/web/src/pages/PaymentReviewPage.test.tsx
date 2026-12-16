@@ -56,7 +56,22 @@ describe('payment review UI', () => {
   it('routes admins to review, confirms verification and reloads', async () => {
     window.location.hash = '#/payments/admin';
     fetchMock
-      .mockResolvedValueOnce(new Response(JSON.stringify({ success: true, data: { id: 'admin', name: 'Admin', email: 'admin@example.com', phone: null, role: 'ADMIN', status: 'ACTIVE' } }), { status: 200 }))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              id: 'admin',
+              name: 'Admin',
+              email: 'admin@example.com',
+              phone: null,
+              role: 'ADMIN',
+              status: 'ACTIVE',
+            },
+          }),
+          { status: 200 },
+        ),
+      )
       .mockResolvedValueOnce(response())
       .mockResolvedValueOnce(response([]))
       .mockResolvedValueOnce(response([]));
@@ -68,10 +83,10 @@ describe('payment review UI', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'Verify payment' }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
-    expect(fetchMock.mock.calls[2]).toEqual([
+    expect(fetchMock).toHaveBeenCalledWith(
       '/api/admin/payment-orders/order-1/payments/p1/review',
       expect.objectContaining({ method: 'POST', body: JSON.stringify({ decision: 'VERIFIED' }) }),
-    ]);
+    );
   });
 
   it('allows seller rejection and honours confirmation cancellation', async () => {
@@ -108,6 +123,7 @@ describe('payment review UI', () => {
     render(<PaymentReviewPage role="admin" />);
     const input = await screen.findByLabelText('Manual refund reference');
     expect(input).toBeRequired();
+    expect(input).toHaveAttribute('placeholder', 'Example: REFUND-123456789');
     fireEvent.change(input, { target: { value: 'REFUND-123' } });
     fireEvent.submit(screen.getByRole('button', { name: 'Record full refund' }).closest('form')!);
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));

@@ -19,8 +19,20 @@ enum UserRole {
 
 enum UserStatus {
   ACTIVE
+  RESTRICTED
   SUSPENDED
+  BANNED
   DELETED
+}
+
+enum AdminRole {
+  SUPER_ADMIN
+  SELLER_VERIFICATION
+  TRUST_SAFETY
+  SUPPORT
+  CATALOG_MODERATOR
+  FINANCE
+  AUDITOR
 }
 
 enum StoreStatus {
@@ -28,12 +40,41 @@ enum StoreStatus {
   APPROVED
   REJECTED
   SUSPENDED
+  BANNED
 }
 
 enum ProductStatus {
   DRAFT
+  PENDING_REVIEW
   ACTIVE
+  HIDDEN
+  REJECTED
   ARCHIVED
+}
+
+enum CaseStatus {
+  OPEN
+  UNDER_REVIEW
+  WAITING_FOR_EVIDENCE
+  RESOLVED
+  REJECTED
+}
+
+enum DisputeStatus {
+  OPEN
+  UNDER_REVIEW
+  BUYER_EVIDENCE_REQUESTED
+  SELLER_EVIDENCE_REQUESTED
+  RESOLVED_FOR_BUYER
+  RESOLVED_FOR_SELLER
+  CLOSED
+}
+
+enum AppealStatus {
+  OPEN
+  UNDER_REVIEW
+  ACCEPTED
+  REJECTED
 }
 
 enum CategoryStatus {
@@ -68,21 +109,24 @@ enum PaymentMethod {
 }
 
 model User {
-  id         String      @id @default(uuid())
-  name       String
-  email      String      @unique
-  phone      String?
-  passwordHash String   @map("password_hash")
-  role       UserRole    @default(BUYER)
-  status     UserStatus  @default(ACTIVE)
-  createdAt  DateTime    @default(now()) @map("created_at")
-  updatedAt  DateTime    @updatedAt @map("updated_at")
+  id           String     @id @default(uuid())
+  name         String
+  email        String     @unique
+  phone        String?
+  passwordHash String     @map("password_hash")
+  role         UserRole   @default(BUYER)
+  adminRole    AdminRole? @map("admin_role")
+  status       UserStatus @default(ACTIVE)
+  createdAt    DateTime   @default(now()) @map("created_at")
+  updatedAt    DateTime   @updatedAt @map("updated_at")
 
-  addresses   Address[]
-  carts       Cart[]
-  orders      Order[]
-  stores      Store[]
-  auditLogs   AuditLog[]
+  addresses      Address[]
+  carts          Cart[]
+  orders         Order[]
+  stores         Store[]
+  auditLogs      AuditLog[]
+  submittedCases ModerationCase[] @relation("CaseReporter")
+  appeals        Appeal[]         @relation("AppealSubmitter")
 
   @@index([email])
   @@index([role])
@@ -90,37 +134,39 @@ model User {
 }
 
 model Address {
-  id           String   @id @default(uuid())
-  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  userId       String   @map("user_id")
-  recipientName String  @map("recipient_name")
-  phone        String
-  region       String
-  city         String
-  address      String
-  notes        String?
-  createdAt    DateTime @default(now()) @map("created_at")
-  updatedAt    DateTime @updatedAt @map("updated_at")
+  id            String   @id @default(uuid())
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId        String   @map("user_id")
+  recipientName String   @map("recipient_name")
+  phone         String
+  region        String
+  city          String
+  address       String
+  notes         String?
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
 
   @@index([userId])
   @@map("addresses")
 }
 
 model Store {
-  id          String      @id @default(uuid())
-  owner       User        @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  ownerId     String      @map("owner_id")
-  name        String
-  slug        String      @unique
-  description String?
-  logoUrl     String?     @map("logo_url")
-  paymentInstructions Json @default("{}") @map("payment_instructions")
-  status      StoreStatus @default(PENDING)
-  createdAt   DateTime    @default(now()) @map("created_at")
-  updatedAt   DateTime    @updatedAt @map("updated_at")
+  id                  String      @id @default(uuid())
+  owner               User        @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  ownerId             String      @map("owner_id")
+  name                String
+  slug                String      @unique
+  description         String?
+  logoUrl             String?     @map("logo_url")
+  paymentInstructions Json        @default("{}") @map("payment_instructions")
+  status              StoreStatus @default(PENDING)
+  createdAt           DateTime    @default(now()) @map("created_at")
+  updatedAt           DateTime    @updatedAt @map("updated_at")
 
-  products   Product[]
-  orderItems OrderItem[]
+  products              Product[]
+  orderItems            OrderItem[]
+  verificationDocuments VerificationDocument[]
+  payoutHold            PayoutHold?
 
   @@index([ownerId])
   @@index([slug])
@@ -128,17 +174,17 @@ model Store {
 }
 
 model Category {
-  id        String       @id @default(uuid())
+  id        String         @id @default(uuid())
   name      String
-  slug      String       @unique
-  parent    Category?    @relation("CategoryHierarchy", fields: [parentId], references: [id])
-  parentId  String?      @map("parent_id")
+  slug      String         @unique
+  parent    Category?      @relation("CategoryHierarchy", fields: [parentId], references: [id])
+  parentId  String?        @map("parent_id")
   status    CategoryStatus @default(ACTIVE)
-  createdAt DateTime     @default(now()) @map("created_at")
-  updatedAt DateTime     @updatedAt @map("updated_at")
+  createdAt DateTime       @default(now()) @map("created_at")
+  updatedAt DateTime       @updatedAt @map("updated_at")
 
-  children  Category[]   @relation("CategoryHierarchy")
-  products  Product[]
+  children Category[] @relation("CategoryHierarchy")
+  products Product[]
 
   @@index([parentId])
   @@index([slug])
@@ -146,19 +192,19 @@ model Category {
 }
 
 model Product {
-  id          String       @id @default(uuid())
-  store       Store        @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  storeId     String       @map("store_id")
-  category    Category?    @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  categoryId  String?      @map("category_id")
+  id          String        @id @default(uuid())
+  store       Store         @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  storeId     String        @map("store_id")
+  category    Category?     @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  categoryId  String?       @map("category_id")
   name        String
-  slug        String       @unique
+  slug        String        @unique
   description String?
-  price       Int          // MMK integer
+  price       Int // MMK integer
   stock       Int
   status      ProductStatus @default(DRAFT)
-  createdAt   DateTime     @default(now()) @map("created_at")
-  updatedAt   DateTime     @updatedAt @map("updated_at")
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
 
   images     ProductImage[]
   orderItems OrderItem[]
@@ -176,7 +222,7 @@ model ProductImage {
   product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
   productId String   @map("product_id")
   imageUrl  String   @map("image_url")
-  sortOrder Int      @map("sort_order") @default(0)
+  sortOrder Int      @default(0) @map("sort_order")
   createdAt DateTime @default(now()) @map("created_at")
 
   @@index([productId])
@@ -206,30 +252,31 @@ model CartItem {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
+  @@unique([cartId, productId])
   @@index([cartId])
   @@index([productId])
-  @@unique([cartId, productId])
   @@map("cart_items")
 }
 
 model Order {
-  id             String        @id @default(uuid())
-  orderNumber    String        @map("order_number") @unique
-  buyer          User          @relation(fields: [buyerId], references: [id])
-  buyerId        String        @map("buyer_id")
-  addressSnapshot Json         @map("address_snapshot")
-  subtotal       Int           // MMK integer
-  deliveryFee    Int           @map("delivery_fee") // MMK integer
-  total          Int           // MMK integer
-  paymentMethod  PaymentMethod @map("payment_method")
-  paymentStatus  PaymentStatus @map("payment_status") @default(PENDING)
-  status         OrderStatus   @default(PENDING_PAYMENT)
-  createdAt      DateTime      @default(now()) @map("created_at")
-  updatedAt      DateTime      @updatedAt @map("updated_at")
+  id              String        @id @default(uuid())
+  orderNumber     String        @unique @map("order_number")
+  buyer           User          @relation(fields: [buyerId], references: [id])
+  buyerId         String        @map("buyer_id")
+  addressSnapshot Json          @map("address_snapshot")
+  subtotal        Int // MMK integer
+  deliveryFee     Int           @map("delivery_fee") // MMK integer
+  total           Int // MMK integer
+  paymentMethod   PaymentMethod @map("payment_method")
+  paymentStatus   PaymentStatus @default(PENDING) @map("payment_status")
+  status          OrderStatus   @default(PENDING_PAYMENT)
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
 
-  items     OrderItem[]
-  payments   Payment[]
+  items         OrderItem[]
+  payments      Payment[]
   statusHistory OrderStatusHistory[]
+  disputes      Dispute[]
 
   @@index([buyerId])
   @@index([orderNumber])
@@ -239,20 +286,20 @@ model Order {
 }
 
 model OrderItem {
-  id          String   @id @default(uuid())
-  order       Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  orderId     String   @map("order_id")
-  store       Store    @relation(fields: [storeId], references: [id])
-  storeId     String   @map("store_id")
-  product     Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
-  productId   String?  @map("product_id")
-  productName String   @map("product_name")
-  unitPrice   Int      @map("unit_price") // MMK integer
-  quantity    Int
-  subtotal    Int      // MMK integer
-  fulfillmentStatus String @default("CONFIRMED") @map("fulfillment_status")
-  fulfillmentHistory Json @default("[]") @map("fulfillment_history")
-  createdAt   DateTime @default(now()) @map("created_at")
+  id                 String   @id @default(uuid())
+  order              Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderId            String   @map("order_id")
+  store              Store    @relation(fields: [storeId], references: [id])
+  storeId            String   @map("store_id")
+  product            Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  productId          String?  @map("product_id")
+  productName        String   @map("product_name")
+  unitPrice          Int      @map("unit_price") // MMK integer
+  quantity           Int
+  subtotal           Int // MMK integer
+  fulfillmentStatus  String   @default("CONFIRMED") @map("fulfillment_status")
+  fulfillmentHistory Json     @default("[]") @map("fulfillment_history")
+  createdAt          DateTime @default(now()) @map("created_at")
 
   @@index([orderId])
   @@index([storeId])
@@ -261,16 +308,16 @@ model OrderItem {
 }
 
 model Payment {
-  id                 String        @id @default(uuid())
-  order              Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  orderId            String        @map("order_id")
-  method             PaymentMethod
-  amount             Int           // MMK integer
-  transactionReference String?     @map("transaction_reference")
-  receiptUrl         String?       @map("receipt_url")
-  status             PaymentStatus @default(PENDING)
-  verifiedBy         String?       @map("verified_by")
-  createdAt          DateTime      @default(now()) @map("created_at")
+  id                   String        @id @default(uuid())
+  order                Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderId              String        @map("order_id")
+  method               PaymentMethod
+  amount               Int // MMK integer
+  transactionReference String?       @map("transaction_reference")
+  receiptUrl           String?       @map("receipt_url")
+  status               PaymentStatus @default(PENDING)
+  verifiedBy           String?       @map("verified_by")
+  createdAt            DateTime      @default(now()) @map("created_at")
 
   @@index([orderId])
   @@index([status])
@@ -291,7 +338,6 @@ model OrderStatusHistory {
   @@map("order_status_history")
 }
 
-
 model AuditLog {
   id         String   @id @default(uuid())
   actor      User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
@@ -306,4 +352,95 @@ model AuditLog {
   @@index([entityType, entityId])
   @@index([createdAt])
   @@map("audit_logs")
+}
+
+model VerificationDocument {
+  id           String    @id @default(uuid())
+  store        Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  storeId      String    @map("store_id")
+  documentType String    @map("document_type")
+  reference    String
+  reviewNote   String?   @map("review_note")
+  reviewedBy   String?   @map("reviewed_by")
+  reviewedAt   DateTime? @map("reviewed_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  @@index([storeId])
+  @@map("verification_documents")
+}
+
+model ModerationCase {
+  id           String     @id @default(uuid())
+  reporter     User?      @relation("CaseReporter", fields: [reporterId], references: [id], onDelete: SetNull)
+  reporterId   String?    @map("reporter_id")
+  targetType   String     @map("target_type")
+  targetId     String     @map("target_id")
+  category     String
+  description  String
+  evidence     Json       @default("[]")
+  status       CaseStatus @default(OPEN)
+  internalNote String?    @map("internal_note")
+  resolvedBy   String?    @map("resolved_by")
+  resolvedAt   DateTime?  @map("resolved_at")
+  createdAt    DateTime   @default(now()) @map("created_at")
+  updatedAt    DateTime   @updatedAt @map("updated_at")
+
+  @@index([status])
+  @@index([targetType, targetId])
+  @@map("moderation_cases")
+}
+
+model Dispute {
+  id           String        @id @default(uuid())
+  order        Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderId      String        @map("order_id")
+  openedById   String        @map("opened_by_id")
+  reason       String
+  evidence     Json          @default("[]")
+  status       DisputeStatus @default(OPEN)
+  decisionNote String?       @map("decision_note")
+  resolvedBy   String?       @map("resolved_by")
+  resolvedAt   DateTime?     @map("resolved_at")
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
+
+  @@index([orderId])
+  @@index([status])
+  @@map("disputes")
+}
+
+model Appeal {
+  id           String       @id @default(uuid())
+  submitter    User         @relation("AppealSubmitter", fields: [submitterId], references: [id], onDelete: Cascade)
+  submitterId  String       @map("submitter_id")
+  targetType   String       @map("target_type")
+  targetId     String       @map("target_id")
+  reason       String
+  evidence     Json         @default("[]")
+  status       AppealStatus @default(OPEN)
+  decisionNote String?      @map("decision_note")
+  decidedBy    String?      @map("decided_by")
+  decidedAt    DateTime?    @map("decided_at")
+  createdAt    DateTime     @default(now()) @map("created_at")
+  updatedAt    DateTime     @updatedAt @map("updated_at")
+
+  @@index([submitterId])
+  @@index([status])
+  @@map("appeals")
+}
+
+model PayoutHold {
+  id         String    @id @default(uuid())
+  store      Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  storeId    String    @unique @map("store_id")
+  reason     String
+  active     Boolean   @default(true)
+  createdBy  String    @map("created_by")
+  releasedBy String?   @map("released_by")
+  releasedAt DateTime? @map("released_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  @@index([active])
+  @@map("payout_holds")
 }

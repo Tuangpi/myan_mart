@@ -174,6 +174,7 @@ function SellerOrdersContent() {
                   maxLength={2000}
                   disabled={busy}
                   value={instructions[method]}
+                  placeholder={t('fulfillment.instructionsPlaceholder')}
                   onChange={(event) =>
                     setInstructions({ ...instructions, [method]: event.target.value })
                   }

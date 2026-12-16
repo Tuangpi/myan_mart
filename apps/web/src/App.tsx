@@ -1,4 +1,4 @@
-import { HashRouter, Route, Routes, useParams } from 'react-router-dom';
+import { HashRouter, Navigate, Route, Routes, useParams } from 'react-router-dom';
 import { CatalogPage } from './pages/CatalogPage';
 import { ProductDetailPage } from './pages/ProductDetailPage';
 import { SellerProductsPage } from './pages/SellerProductsPage';
@@ -13,7 +13,7 @@ import { AuthPage } from './pages/AuthPage';
 import { SellerApplicationPage } from './pages/SellerApplicationPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { SettingsPage } from './pages/SettingsPage';
-import { AuthProvider } from './contexts/auth-context';
+import { AuthProvider, useAuth } from './contexts/auth-context';
 import { RequireAuth } from './components/RequireAuth';
 
 function ProductRoute() {
@@ -40,12 +40,19 @@ function PaymentReviewRoute() {
   );
 }
 
+function HomeRoute() {
+  const { loading, user } = useAuth();
+
+  if (loading) return <p className="py-10 text-center text-muted-foreground">Loading...</p>;
+  return user?.role === 'ADMIN' ? <Navigate to="/admin" replace /> : <CatalogPage />;
+}
+
 export function App() {
   return (
     <AuthProvider>
       <HashRouter>
         <Routes>
-          <Route path="/" element={<CatalogPage />} />
+          <Route path="/" element={<HomeRoute />} />
           <Route path="/products/:id" element={<ProductRoute />} />
           <Route path="/stores/:slug" element={<StoreRoute />} />
           <Route path="/sign-in" element={<AuthPage mode="sign-in" />} />

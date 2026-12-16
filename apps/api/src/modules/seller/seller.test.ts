@@ -112,7 +112,7 @@ describe('seller application and admin approval', () => {
     const res = await request(app)
       .patch(`/api/admin/sellers/${storeId}/status`)
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ status: 'APPROVED' });
+      .send({ status: 'APPROVED', reason: 'Seller verification approved' });
 
     expect(res.status).toBe(200);
     expect(res.body.data.status).toBe('APPROVED');
@@ -126,7 +126,7 @@ describe('seller application and admin approval', () => {
     const rejRes = await request(app)
       .patch(`/api/admin/sellers/${storeId}/status`)
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ status: 'REJECTED' });
+      .send({ status: 'REJECTED', reason: 'Verification details were incomplete' });
     expect(rejRes.status).toBe(200);
     expect(rejRes.body.data.status).toBe('REJECTED');
 

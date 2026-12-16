@@ -5,10 +5,12 @@ import {
   Store,
   ClipboardList,
   ShieldCheck,
+  LayoutDashboard,
   UserRound,
   Truck,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { HashRouter, Link, useInRouterContext, useLocation, useNavigate } from 'react-router-dom';
 import { Button } from '../components/ui/button';
 import { cn } from '../lib/utils';
 import { useAuth } from '../contexts/auth-context';
@@ -19,8 +21,19 @@ import { requestCart } from '../lib/cart';
 export function I18nLayout({ children }: { children: React.ReactNode }) {
   return (
     <I18nProvider>
-      <I18nLayoutInner>{children}</I18nLayoutInner>
+      <I18nLayoutWithRouter>{children}</I18nLayoutWithRouter>
     </I18nProvider>
+  );
+}
+
+function I18nLayoutWithRouter({ children }: { children: React.ReactNode }) {
+  const hasRouter = useInRouterContext();
+  return hasRouter ? (
+    <I18nLayoutInner>{children}</I18nLayoutInner>
+  ) : (
+    <HashRouter>
+      <I18nLayoutInner>{children}</I18nLayoutInner>
+    </HashRouter>
   );
 }
 
@@ -28,39 +41,48 @@ function I18nLayoutInner({ children }: { children: React.ReactNode }) {
   const { locale, setLocale, t } = useI18n();
   const { user, loading, signOut } = useAuth();
   const [cartCount, setCartCount] = useState(0);
-  const path = window.location.hash.replace(/^#/, '') || '/';
+  const { pathname: path } = useLocation();
+  const navigate = useNavigate();
   const navItems = [
-    { href: '#/', label: t('sellerProducts.catalog'), icon: ShoppingBag, active: path === '/' },
-    { href: '#/cart', label: t('cart.title'), icon: Package, active: path === '/cart' },
+    { to: '/', label: t('sellerProducts.catalog'), icon: ShoppingBag, active: path === '/' },
+    { to: '/cart', label: t('cart.title'), icon: Package, active: path === '/cart' },
     {
-      href: '#/orders',
+      to: '/orders',
       label: t('ordersPage.title'),
       icon: ClipboardList,
       active: path.startsWith('/orders'),
     },
     {
-      href: '#/seller/products',
+      to: '/seller/products',
       label: t('sellerProducts.title'),
       icon: Store,
       active: path.startsWith('/seller/products'),
     },
     {
-      href: '#/seller/orders',
+      to: '/seller/orders',
       label: t('fulfillment.title'),
       icon: ClipboardList,
       active: path.startsWith('/seller/orders'),
     },
+    {
+      to: '/admin',
+      label: t('admin.dashboard'),
+      icon: LayoutDashboard,
+      active: path.startsWith('/admin'),
+    },
   ];
 
   const visibleNavItems = navItems.filter((item) => {
-    if (item.href.startsWith('#/seller')) return user?.role === 'SELLER' || user?.role === 'ADMIN';
-    if (item.href === '#/orders') return !!user;
+    if (user?.role === 'ADMIN') return item.to === '/admin';
+    if (item.to.startsWith('/seller')) return user?.role === 'SELLER';
+    if (item.to === '/admin') return false;
+    if (item.to === '/orders') return !!user;
     return true;
   });
 
   async function handleSignOut() {
     await signOut();
-    window.location.hash = '#/';
+    navigate('/');
   }
 
   useEffect(() => {
@@ -70,6 +92,10 @@ function I18nLayoutInner({ children }: { children: React.ReactNode }) {
       if (!user) {
         if (!cancelled)
           setCartCount(readGuestCart().reduce((total, entry) => total + entry.quantity, 0));
+        return;
+      }
+      if (user.role === 'ADMIN') {
+        if (!cancelled) setCartCount(0);
         return;
       }
       void requestCart()
@@ -92,8 +118,8 @@ function I18nLayoutInner({ children }: { children: React.ReactNode }) {
     <main className="min-h-dvh bg-background">
       <header className="sticky top-0 z-20 border-b border-border/80 bg-background/95 backdrop-blur">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-5 gap-y-3 px-4 py-3 sm:px-6 lg:px-8">
-          <a
-            href="#/"
+          <Link
+            to="/"
             className="mr-auto flex items-center gap-2 text-xl font-black tracking-tight text-foreground"
           >
             <span
@@ -103,15 +129,15 @@ function I18nLayoutInner({ children }: { children: React.ReactNode }) {
               M
             </span>
             <h1>{t('app.name')}</h1>
-          </a>
+          </Link>
           <nav
             className="order-3 flex w-full gap-1 overflow-x-auto pb-1 sm:order-none sm:w-auto sm:pb-0"
             aria-label="Primary navigation"
           >
-            {visibleNavItems.map(({ href, label, icon: Icon, active }) => (
-              <a
-                key={href}
-                href={href}
+            {visibleNavItems.map(({ to, label, icon: Icon, active }) => (
+              <Link
+                key={to}
+                to={to}
                 className={cn(
                   'inline-flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition-colors',
                   active
@@ -121,14 +147,14 @@ function I18nLayoutInner({ children }: { children: React.ReactNode }) {
               >
                 <span className="relative">
                   <Icon className="size-4" />
-                  {href === '#/cart' && cartCount > 0 && (
+                  {to === '/cart' && cartCount > 0 && (
                     <span className="absolute -right-2 -top-2 grid size-4 place-items-center rounded-full bg-primary text-[9px] font-black text-primary-foreground">
                       {cartCount > 99 ? '99+' : cartCount}
                     </span>
                   )}
                 </span>
                 {label}
-              </a>
+              </Link>
             ))}
           </nav>
           {(user?.role === 'SELLER' || user?.role === 'ADMIN') && (
@@ -141,24 +167,21 @@ function I18nLayoutInner({ children }: { children: React.ReactNode }) {
               </summary>
               <div className="absolute right-0 top-11 z-30 grid w-52 gap-1 rounded-xl border border-border bg-card p-2 shadow-lg">
                 {user.role === 'SELLER' && (
-                  <a
+                  <Link
                     className="rounded-lg px-3 py-2 text-sm hover:bg-muted"
-                    href="#/payments/seller"
+                    to="/payments/seller"
                   >
                     {t('payment.sellerReview')}
-                  </a>
+                  </Link>
                 )}
                 {user.role === 'ADMIN' && (
                   <>
-                    <a
+                    <Link
                       className="rounded-lg px-3 py-2 text-sm hover:bg-muted"
-                      href="#/payments/admin"
+                      to="/payments/admin"
                     >
                       {t('payment.adminReview')}
-                    </a>
-                    <a className="rounded-lg px-3 py-2 text-sm hover:bg-muted" href="#/admin">
-                      {t('admin.dashboard')}
-                    </a>
+                    </Link>
                   </>
                 )}
               </div>
@@ -175,19 +198,19 @@ function I18nLayoutInner({ children }: { children: React.ReactNode }) {
                   <span className="hidden max-w-28 truncate sm:inline">{user.name}</span>
                 </summary>
                 <div className="absolute right-0 top-11 z-30 grid w-52 gap-1 rounded-xl border border-border bg-card p-2 shadow-lg">
-                  <a className="rounded-lg px-3 py-2 text-sm hover:bg-muted" href="#/profile">
+                  <Link className="rounded-lg px-3 py-2 text-sm hover:bg-muted" to="/profile">
                     {t('account.profile')}
-                  </a>
-                  <a className="rounded-lg px-3 py-2 text-sm hover:bg-muted" href="#/settings">
+                  </Link>
+                  <Link className="rounded-lg px-3 py-2 text-sm hover:bg-muted" to="/settings">
                     {t('account.settings')}
-                  </a>
+                  </Link>
                   {user.role === 'BUYER' && (
-                    <a
+                    <Link
                       className="rounded-lg px-3 py-2 text-sm hover:bg-muted"
-                      href="#/seller/apply"
+                      to="/seller/apply"
                     >
                       {t('account.becomeSeller')}
-                    </a>
+                    </Link>
                   )}
                   <button
                     type="button"
@@ -201,10 +224,10 @@ function I18nLayoutInner({ children }: { children: React.ReactNode }) {
             ) : (
               <div className="flex items-center gap-2">
                 <Button asChild size="sm" variant="ghost">
-                  <a href="#/sign-in">{t('auth.signIn')}</a>
+                  <Link to="/sign-in">{t('auth.signIn')}</Link>
                 </Button>
                 <Button asChild size="sm">
-                  <a href="#/sign-up">{t('auth.signUp')}</a>
+                  <Link to="/sign-up">{t('auth.signUp')}</Link>
                 </Button>
               </div>
             ))}

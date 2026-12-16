@@ -151,6 +151,15 @@ export interface AuthUser {
   email: string;
   phone: string | null;
   role: UserRole;
+  adminRole?:
+    | 'SUPER_ADMIN'
+    | 'SELLER_VERIFICATION'
+    | 'TRUST_SAFETY'
+    | 'SUPPORT'
+    | 'CATALOG_MODERATOR'
+    | 'FINANCE'
+    | 'AUDITOR'
+    | null;
   status: string;
   storeId?: string | null;
   store?: {
@@ -158,6 +167,18 @@ export interface AuthUser {
     name: string;
     status: StoreStatus;
   } | null;
+}
+
+export interface SavedAddress {
+  id: string;
+  recipientName: string;
+  phone: string;
+  region: string;
+  city: string;
+  address: string;
+  notes: string | null;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface HealthResponse {

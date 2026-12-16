@@ -24,6 +24,31 @@ export const loginSchema = z.object({
 
 export type LoginInput = z.infer<typeof loginSchema>;
 
+// --- Account profile and saved-address schemas ---
+
+export const updateProfileSchema = z
+  .object({
+    name: z.string().trim().min(2).max(100),
+    phone: z.string().trim().min(6).max(20).nullable(),
+  })
+  .strict();
+
+export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
+
+export const savedAddressSchema = z
+  .object({
+    recipientName: z.string().trim().min(2).max(100),
+    phone: z.string().trim().min(6).max(20),
+    region: z.string().trim().min(1).max(100),
+    city: z.string().trim().min(1).max(100),
+    address: z.string().trim().min(5).max(1000),
+    notes: z.string().trim().max(1000).optional().default(''),
+  })
+  .strict();
+
+export type SavedAddressInput = z.infer<typeof savedAddressSchema>;
+export const savedAddressIdParamSchema = z.object({ id: z.string().uuid() });
+
 // --- Catalog public API schemas (T005) ---
 
 export const productSortFields = ['name', 'price', 'createdAt'] as const;
@@ -64,15 +89,24 @@ export const sellerApplySchema = z.object({
 export type SellerApplyInput = z.infer<typeof sellerApplySchema>;
 
 export const adminSellerStatusSchema = z.object({
-  status: z.enum(['PENDING', 'APPROVED', 'REJECTED', 'SUSPENDED']),
+  status: z.enum(['PENDING', 'APPROVED', 'REJECTED', 'SUSPENDED', 'BANNED']),
+  reason: z.string().trim().min(3).max(1000).optional(),
 });
 
 // --- Seller product management schemas (T009) ---
 
 export type AdminSellerStatusInput = z.infer<typeof adminSellerStatusSchema>;
 
-export const productStatuses = ['DRAFT', 'ACTIVE', 'ARCHIVED'] as const;
+export const productStatuses = [
+  'DRAFT',
+  'PENDING_REVIEW',
+  'ACTIVE',
+  'HIDDEN',
+  'REJECTED',
+  'ARCHIVED',
+] as const;
 export type ProductStatusValue = (typeof productStatuses)[number];
+const sellerProductStatuses = ['DRAFT', 'ACTIVE', 'ARCHIVED'] as const;
 
 export const sellerProductCreateSchema = z
   .object({
@@ -88,7 +122,7 @@ export const sellerProductCreateSchema = z
     price: z.number().int().min(1).max(2147483647),
     stock: z.number().int().min(0).max(2147483647).default(0),
     categoryId: z.string().uuid().optional().nullable(),
-    status: z.enum(productStatuses).default('DRAFT'),
+    status: z.enum(sellerProductStatuses).default('DRAFT'),
   })
   .strict();
 
@@ -97,7 +131,7 @@ export type SellerProductCreateInput = z.infer<typeof sellerProductCreateSchema>
 export const sellerProductUpdateSchema = sellerProductCreateSchema
   .extend({
     stock: z.number().int().min(0).max(2147483647),
-    status: z.enum(productStatuses),
+    status: z.enum(sellerProductStatuses),
   })
   .partial()
   .refine((value) => Object.keys(value).length > 0, 'Provide at least one field');
@@ -112,7 +146,71 @@ export type SellerProductIdParam = z.infer<typeof sellerProductIdParamSchema>;
 
 export const adminProductStatusSchema = z.object({
   status: z.enum(productStatuses),
+  reason: z.string().trim().min(3).max(1000).optional(),
 });
+
+export const adminUserStatusSchema = z
+  .object({
+    status: z.enum(['ACTIVE', 'RESTRICTED', 'SUSPENDED', 'BANNED', 'DELETED']),
+    reason: z.string().trim().min(3).max(1000),
+  })
+  .strict();
+
+export const adminStaffRoleSchema = z
+  .object({
+    adminRole: z
+      .enum([
+        'SUPER_ADMIN',
+        'SELLER_VERIFICATION',
+        'TRUST_SAFETY',
+        'SUPPORT',
+        'CATALOG_MODERATOR',
+        'FINANCE',
+        'AUDITOR',
+      ])
+      .nullable(),
+    reason: z.string().trim().min(3).max(1000),
+  })
+  .strict();
+
+export const adminCaseUpdateSchema = z
+  .object({
+    status: z.enum(['OPEN', 'UNDER_REVIEW', 'WAITING_FOR_EVIDENCE', 'RESOLVED', 'REJECTED']),
+    internalNote: z.string().trim().max(5000).optional(),
+    reason: z.string().trim().min(3).max(1000),
+  })
+  .strict();
+
+export const adminDisputeUpdateSchema = z
+  .object({
+    status: z.enum([
+      'OPEN',
+      'UNDER_REVIEW',
+      'BUYER_EVIDENCE_REQUESTED',
+      'SELLER_EVIDENCE_REQUESTED',
+      'RESOLVED_FOR_BUYER',
+      'RESOLVED_FOR_SELLER',
+      'CLOSED',
+    ]),
+    decisionNote: z.string().trim().max(5000).optional(),
+    reason: z.string().trim().min(3).max(1000),
+  })
+  .strict();
+
+export const adminAppealUpdateSchema = z
+  .object({
+    status: z.enum(['OPEN', 'UNDER_REVIEW', 'ACCEPTED', 'REJECTED']),
+    decisionNote: z.string().trim().max(5000).optional(),
+    reason: z.string().trim().min(3).max(1000),
+  })
+  .strict();
+
+export const adminPayoutHoldSchema = z
+  .object({
+    active: z.boolean(),
+    reason: z.string().trim().min(3).max(1000),
+  })
+  .strict();
 
 export type AdminProductStatusInput = z.infer<typeof adminProductStatusSchema>;
 
@@ -123,7 +221,6 @@ export const sellerProductStockSchema = z
   .strict();
 
 export type SellerProductStockInput = z.infer<typeof sellerProductStockSchema>;
-
 
 // --- Cart schemas (T011) ---
 export const cartQuantitySchema = z

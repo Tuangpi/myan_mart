@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useI18n, type OrderResponse, type Paginated } from '@myanmart/shared';
 import { I18nLayout } from '../layouts/I18nLayout';
 import { OrderRequestError, requestOrder } from '../lib/orders';
@@ -214,7 +215,7 @@ function OrdersContent({ id }: { id?: string }) {
       />
       {id && (
         <Button asChild variant="ghost" className="-ml-3 w-fit">
-          <a href="#/orders">← {t('ordersPage.back')}</a>
+          <Link to="/orders">← {t('ordersPage.back')}</Link>
         </Button>
       )}
       {loading && (
@@ -253,12 +254,12 @@ function OrdersContent({ id }: { id?: string }) {
                     <CardHeader className="space-y-3 pb-3">
                       <div className="flex items-start justify-between gap-3">
                         <CardTitle className="break-all">
-                          <a
-                            href={`#/orders/${encodeURIComponent(entry.id)}`}
+                          <Link
+                            to={`/orders/${encodeURIComponent(entry.id)}`}
                             className="text-primary hover:underline"
                           >
                             {entry.orderNumber}
-                          </a>
+                          </Link>
                         </CardTitle>
                         <Badge variant={statusVariant(entry.status)}>
                           {t(`ordersPage.statuses.${entry.status}`)}

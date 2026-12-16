@@ -181,6 +181,7 @@ function SellerProductsContent() {
                     value={form[key]}
                     required={key !== 'slug'}
                     type={key === 'price' || key === 'stock' ? 'number' : 'text'}
+                    placeholder={text(`${key}Placeholder`)}
                     min={key === 'price' ? 1 : 0}
                     max={key === 'price' || key === 'stock' ? 2147483647 : undefined}
                     minLength={key === 'name' ? 2 : undefined}
@@ -195,6 +196,7 @@ function SellerProductsContent() {
                 <Textarea
                   maxLength={5000}
                   value={form.description}
+                  placeholder={text('descriptionPlaceholder')}
                   onChange={(e) => setForm({ ...form, description: e.target.value })}
                 />
               </label>
