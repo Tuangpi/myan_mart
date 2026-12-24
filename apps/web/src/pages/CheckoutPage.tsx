@@ -1,12 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CheckCircle2, CreditCard, Landmark, MapPin, Truck, WalletCards } from 'lucide-react';
+import { MapPin } from 'lucide-react';
 import {
-  checkoutSchema,
-  PAYMENT_METHODS,
+  deliveryAddressSchema,
   useI18n,
   type CheckoutQuote,
-  type OrderResponse,
   type SavedAddress,
 } from '@myanmart/shared';
 import { CheckoutProgress } from '../components/CheckoutProgress';
@@ -14,20 +12,15 @@ import { Button } from '../components/ui/button';
 import { Card } from '../components/ui/card';
 import { Input } from '../components/ui/input';
 import { I18nLayout } from '../layouts/I18nLayout';
+import { emptyDeliveryAddress, readCheckoutAddress, writeCheckoutAddress } from '../lib/checkout';
 import { formatMMK } from '../lib/format';
 import { checkoutErrorKey, requestOrder } from '../lib/orders';
 import { apiRequest } from '../lib/api-client';
 import { useAuth } from '../contexts/auth-context';
 
 const fields = ['recipientName', 'phone', 'region', 'city', 'address', 'notes'] as const;
-const paymentIcons = {
-  COD: Truck,
-  KBZPAY: WalletCards,
-  WAVEPAY: WalletCards,
-  BANK_TRANSFER: Landmark,
-};
 
-function OrderSummary({ quote }: { quote: CheckoutQuote }) {
+export function OrderSummary({ quote }: { quote: CheckoutQuote }) {
   const { t } = useI18n();
   return (
     <Card className="p-5">
@@ -72,23 +65,14 @@ function CheckoutContent() {
   const { t } = useI18n();
   const { user } = useAuth();
   const [quote, setQuote] = useState<CheckoutQuote | null>(null);
-  const [order, setOrder] = useState<OrderResponse | null>(null);
   const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
-  const [paymentMethod, setPaymentMethod] = useState('COD');
   const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>([]);
   const [selectedAddressId, setSelectedAddressId] = useState('');
-  const [deliveryAddress, setDeliveryAddress] = useState({
-    recipientName: '',
-    phone: '',
-    region: '',
-    city: '',
-    address: '',
-    notes: '',
-  });
-  const submitting = useRef(false);
+  const [deliveryAddress, setDeliveryAddress] = useState(
+    () => readCheckoutAddress() ?? emptyDeliveryAddress,
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -125,62 +109,6 @@ function CheckoutContent() {
     !quote ||
     quote.cart.items.length === 0 ||
     quote.cart.items.some((item) => !item.available || item.quantity > item.stock);
-  if (order)
-    return (
-      <div className="mx-auto max-w-3xl">
-        <section className="rounded-3xl border border-emerald-200 bg-emerald-50 p-6 text-center sm:p-10">
-          <CheckCircle2 className="mx-auto size-12 text-emerald-600" />
-          <h1 className="mt-4 text-3xl font-black text-emerald-950">{t('checkoutPage.success')}</h1>
-          <p className="mt-2 text-sm text-emerald-900">
-            {`${t('checkoutPage.orderNumber')}: ${order.orderNumber}`}
-          </p>
-          {order.paymentMethod !== 'COD' && (
-            <p className="mx-auto mt-4 max-w-lg text-sm text-emerald-900">
-              {t('checkoutPage.prepaidNotice')}
-            </p>
-          )}
-          <div className="mt-6 flex flex-wrap justify-center gap-3">
-            <Button asChild>
-              <Link to={`/orders/${encodeURIComponent(order.id)}`}>{t('ordersPage.details')}</Link>
-            </Button>
-            <Button asChild variant="outline">
-              <Link to="/">{t('cart.continueShopping')}</Link>
-            </Button>
-          </div>
-        </section>
-        <div className="mt-6 grid gap-5 sm:grid-cols-2">
-          {order.sellerGroups.map((group) => (
-            <Card key={group.storeId} className="p-5">
-              <h2 className="font-black">{group.storeName}</h2>
-              <ul className="mt-3 space-y-2 text-sm">
-                {group.items.map((item) => (
-                  <li key={item.id} className="flex justify-between gap-3">
-                    <span className="sr-only">{`${item.productName} × ${item.quantity} — ${formatMMK(item.subtotal)}`}</span>
-                    <span>
-                      {item.productName} × {item.quantity}
-                    </span>
-                    <span>{formatMMK(item.subtotal)}</span>
-                  </li>
-                ))}
-              </ul>
-              <p className="mt-4 border-t border-border pt-3 font-bold">
-                {t('cart.subtotal')}: {formatMMK(group.subtotal)}
-              </p>
-            </Card>
-          ))}
-        </div>
-        <Card className="mt-5 p-5">
-          <div className="grid gap-2 text-sm sm:grid-cols-3">
-            <p>{`${t('checkoutPage.status')}: ${t(`checkoutPage.${order.status}`)}`}</p>
-            <p>{`${t('checkout.payment')}: ${t(`checkoutPage.${order.paymentMethod}`)}`}</p>
-            <p className="font-black">
-              {t('cart.total')}: {formatMMK(order.total)}
-            </p>
-          </div>
-        </Card>
-      </div>
-    );
-
   return (
     <div className="mx-auto max-w-6xl">
       <div className="mb-5">
@@ -189,7 +117,7 @@ function CheckoutContent() {
         </p>
         <h1 className="mt-1 text-3xl font-black">{t('checkout.title')}</h1>
       </div>
-      <CheckoutProgress />
+      <CheckoutProgress activeStep="address" />
       {loading && (
         <p role="status" className="py-12 text-center text-muted-foreground">
           {t('common.loading')}
@@ -203,7 +131,7 @@ function CheckoutContent() {
               type="button"
               variant="outline"
               size="sm"
-              disabled={busy || loading}
+              disabled={loading}
               onClick={() => setReload((value) => value + 1)}
             >
               {t('cart.retry')}
@@ -225,32 +153,17 @@ function CheckoutContent() {
               className="space-y-5"
               onSubmit={(event) => {
                 event.preventDefault();
-                if (submitting.current || blocked) return;
-                const form = new FormData(event.currentTarget);
-                const parsed = checkoutSchema.safeParse({
-                  address: Object.fromEntries(fields.map((field) => [field, form.get(field)])),
-                  paymentMethod,
-                });
+                if (blocked) return;
+                const parsed = deliveryAddressSchema.safeParse(deliveryAddress);
                 if (!parsed.success) {
                   setError('checkoutPage.invalid');
                   return;
                 }
-                submitting.current = true;
-                setBusy(true);
-                setError('');
-                requestOrder<OrderResponse>('/api/orders', parsed.data)
-                  .then(setOrder)
-                  .catch((err) => {
-                    setError(checkoutErrorKey(err));
-                    setQuote(null);
-                  })
-                  .finally(() => {
-                    submitting.current = false;
-                    setBusy(false);
-                  });
+                writeCheckoutAddress(parsed.data);
+                window.location.hash = '#/checkout/payment';
               }}
             >
-              <fieldset disabled={busy || blocked} className="space-y-5">
+              <fieldset disabled={blocked} className="space-y-5">
                 <Card className="p-5 sm:p-6">
                   <div className="flex items-center gap-3">
                     <span className="grid size-9 place-items-center rounded-xl bg-secondary text-secondary-foreground">
@@ -331,57 +244,6 @@ function CheckoutContent() {
                     ))}
                   </div>
                 </Card>
-                <Card className="p-5 sm:p-6">
-                  <div className="flex items-center gap-3">
-                    <span className="grid size-9 place-items-center rounded-xl bg-secondary text-secondary-foreground">
-                      <CreditCard className="size-5" />
-                    </span>
-                    <h2 className="text-lg font-black">{t('checkout.payment')}</h2>
-                  </div>
-                  <div className="mt-5 grid gap-3">
-                    <select
-                      className="sr-only"
-                      value={paymentMethod}
-                      aria-label={t('checkout.payment')}
-                      onChange={(event) => setPaymentMethod(event.target.value)}
-                    >
-                      {PAYMENT_METHODS.map((method) => (
-                        <option key={method} value={method}>
-                          {t(`checkoutPage.${method}`)}
-                        </option>
-                      ))}
-                    </select>
-                    {PAYMENT_METHODS.map((method) => {
-                      const Icon = paymentIcons[method];
-                      return (
-                        <label
-                          key={method}
-                          className={`flex cursor-pointer items-center gap-3 rounded-xl border p-4 transition-colors ${paymentMethod === method ? 'border-primary bg-secondary/40' : 'border-border hover:bg-muted/60'}`}
-                        >
-                          <input
-                            type="radio"
-                            name="paymentMethod"
-                            value={method}
-                            checked={paymentMethod === method}
-                            onChange={() => setPaymentMethod(method)}
-                            className="size-4 accent-primary"
-                          />
-                          <Icon className="size-5 text-primary" />
-                          <span>
-                            <span className="block text-sm font-bold">
-                              {t(`checkoutPage.${method}`)}
-                            </span>
-                            <span className="text-xs text-muted-foreground">
-                              {method === 'COD'
-                                ? t('payment.cod')
-                                : t('checkoutPage.prepaidNotice')}
-                            </span>
-                          </span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                </Card>
                 {blocked && (
                   <Card
                     role="alert"
@@ -390,15 +252,9 @@ function CheckoutContent() {
                     {t('checkoutPage.cartChanged')}
                   </Card>
                 )}
-                <Button
-                  type="submit"
-                  size="lg"
-                  className="w-full"
-                  disabled={busy || blocked}
-                  aria-label={t(busy ? 'common.loading' : 'checkout.placeOrder')}
-                >
-                  {t(busy ? 'common.loading' : 'checkout.placeOrder')}
-                  {quote && !busy && <span aria-hidden="true"> · {formatMMK(quote.total)}</span>}
+                <Button type="submit" size="lg" className="w-full" disabled={blocked}>
+                  {t('checkoutPage.continueToPayment')}
+                  {quote && <span aria-hidden="true"> · {formatMMK(quote.total)}</span>}
                 </Button>
               </fieldset>
             </form>

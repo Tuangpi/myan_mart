@@ -27,7 +27,14 @@ beforeAll(async () => {
       stores.push(
         (
           await db.store.create({
-            data: { ownerId: user.id, name: 'Store', slug: randomUUID(), status: 'APPROVED' },
+            data: {
+              ownerId: user.id,
+              name: 'Store',
+              slug: randomUUID(),
+              status: 'APPROVED',
+              enabledPaymentMethods: ['COD', 'KBZPAY'],
+              paymentInstructions: { KBZPAY: 'Seller receiving account' },
+            },
           })
         ).id,
       );
@@ -161,16 +168,37 @@ describe('seller fulfillment', () => {
         .status,
     ).toBe(422);
   });
-  it('persists only own instructions and uses marketplace instructions for mixed orders', async () => {
-    const instructions = { KBZPAY: 'Seller receiving account', WAVEPAY: '', BANK_TRANSFER: '' };
+  it('persists enabled payment methods with own instructions and validates enabled prepaid methods', async () => {
+    const settings = {
+      enabledMethods: ['COD', 'KBZPAY'],
+      instructions: { KBZPAY: 'Seller receiving account', WAVEPAY: '', BANK_TRANSFER: '' },
+    };
     expect(
-      (await api('patch', '/api/seller/payment-instructions').send(instructions)).body.data,
-    ).toEqual(instructions);
-    expect((await api('get', '/api/seller/payment-instructions')).body.data).toEqual(instructions);
-    expect((await api('get', '/api/seller/payment-instructions', 2)).body.data.KBZPAY).toBe('');
+      (await api('patch', '/api/seller/payment-instructions').send(settings)).body.data,
+    ).toEqual(settings);
+    expect((await api('get', '/api/seller/payment-instructions')).body.data).toEqual(settings);
+    expect((await api('get', '/api/seller/payment-instructions', 2)).body.data).toMatchObject({
+      enabledMethods: ['COD', 'KBZPAY'],
+    });
+    expect(
+      (
+        await api('patch', '/api/seller/payment-instructions').send({
+          enabledMethods: ['WAVEPAY'],
+          instructions: settings.instructions,
+        })
+      ).status,
+    ).toBe(422);
+    expect(
+      (
+        await api('patch', '/api/seller/payment-instructions').send({
+          ...settings,
+          enabledMethods: ['COD', 'COD'],
+        })
+      ).status,
+    ).toBe(422);
     const single = await order(false, true);
     expect((await api('get', `/api/orders/${single.id}/payments`, 0)).body.data.instructions).toBe(
-      instructions.KBZPAY,
+      settings.instructions.KBZPAY,
     );
     const mixed = await order(true, true);
     expect((await api('get', `/api/orders/${mixed.id}/payments`, 0)).body.data.instructions).toBe(

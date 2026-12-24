@@ -1,8 +1,14 @@
 import type { Prisma } from '@prisma/client';
-import type { DeliveryAddress, FulfillmentEvent, SellerOrderResponse } from '@myanmart/shared';
+import type {
+  DeliveryAddress,
+  FulfillmentEvent,
+  SellerOrderResponse,
+  SellerPaymentSettings,
+} from '@myanmart/shared';
 import { getPrisma } from '../../lib/prisma.js';
 import { AppError } from '../../lib/errors.js';
 import { changeOrderStatus } from '../orders/order-state.js';
+import { storePaymentSettings } from '../../lib/store-payment-settings.js';
 
 const steps = ['CONFIRMED', 'PROCESSING', 'SHIPPED', 'DELIVERED'];
 const include = { items: { include: { store: true } }, payments: true };
@@ -156,22 +162,20 @@ export async function sellerSummary(userId: string) {
   };
 }
 
-export async function sellerInstructions(userId: string, instructions?: Prisma.InputJsonObject) {
+export async function sellerInstructions(userId: string, settings?: SellerPaymentSettings) {
   return getPrisma().$transaction(async (tx) => {
     const rows = await tx.$queryRaw<{ id: string }[]>`
       SELECT id FROM stores WHERE owner_id = ${userId} ORDER BY created_at, id LIMIT 1 FOR UPDATE`;
     if (!rows[0]) throw AppError.forbidden('Seller store not found');
-    const store = instructions
+    const store = settings
       ? await tx.store.update({
           where: { id: rows[0].id },
-          data: { paymentInstructions: instructions },
+          data: {
+            enabledPaymentMethods: settings.enabledMethods,
+            paymentInstructions: settings.instructions,
+          },
         })
       : await tx.store.findUniqueOrThrow({ where: { id: rows[0].id } });
-    const saved = store.paymentInstructions as Record<string, string>;
-    return {
-      KBZPAY: saved.KBZPAY ?? '',
-      WAVEPAY: saved.WAVEPAY ?? '',
-      BANK_TRANSFER: saved.BANK_TRANSFER ?? '',
-    };
+    return storePaymentSettings(store);
   });
 }

@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { requireAdminPermission, requireAuth } from '../../middleware/auth.js';
-import { listSellers, updateSellerStatus } from '../seller/seller.controller.js';
+import { listSellers, updateSellerStatus, verificationDocumentPath } from '../seller/seller.controller.js';
 import {
   listAdminProducts,
   updateAdminProductStatus,
@@ -28,6 +28,7 @@ export const adminRouter = Router();
 adminRouter.get('/admin/sellers', requireAuth, requireAdminPermission('SELLERS'), listSellers);
 adminRouter.patch('/admin/sellers/:id/status', requireAuth, requireAdminPermission('SELLERS'), updateSellerStatus);
 adminRouter.patch('/admin/sellers/:id', requireAuth, requireAdminPermission('SELLERS'), updateSellerStatus);
+adminRouter.get('/admin/sellers/:id/verification-documents/:documentId', requireAuth, requireAdminPermission('SELLERS'), verificationDocumentPath);
 
 adminRouter.get('/admin/products', requireAuth, requireAdminPermission('CATALOG'), listAdminProducts);
 adminRouter.patch('/admin/products/:id/status', requireAuth, requireAdminPermission('CATALOG'), updateAdminProductStatus);

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { useI18n, type StoreResponse, type ProductSummary, type Paginated } from '@myanmart/shared';
 import { I18nLayout } from '../layouts/I18nLayout';
 import { ApiRequestError, apiRequest } from '../lib/api-client';
@@ -9,6 +9,11 @@ class StorefrontError extends Error {
   constructor(readonly status: number) {
     super(String(status));
   }
+}
+
+function readPage(value: string | null): number {
+  const page = Number(value);
+  return Number.isSafeInteger(page) && page >= 1 ? page : 1;
 }
 
 async function load<T>(url: string, signal: AbortSignal): Promise<T> {
@@ -22,12 +27,23 @@ async function load<T>(url: string, signal: AbortSignal): Promise<T> {
 
 function StorefrontContent({ slug }: { slug: string }) {
   const { t } = useI18n();
+  const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [store, setStore] = useState<StoreResponse | null>(null);
   const [products, setProducts] = useState<Paginated<ProductSummary> | null>(null);
-  const [page, setPage] = useState(1);
   const [attempt, setAttempt] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<'notFound' | 'failed' | null>(null);
+  const page = readPage(searchParams.get('page'));
+  const returnTo = `${location.pathname}${location.search}`;
+
+  function setPage(nextPage: number) {
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      next.set('page', String(nextPage));
+      return next;
+    });
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -44,6 +60,14 @@ function StorefrontContent({ slug }: { slug: string }) {
           controller.signal,
         );
         if (!controller.signal.aborted) {
+          if (listings.totalPages > 0 && page > listings.totalPages) {
+            setSearchParams((current) => {
+              const next = new URLSearchParams(current);
+              next.set('page', String(listings.totalPages));
+              return next;
+            }, { replace: true });
+            return;
+          }
           setStore(profile);
           setProducts(listings);
         }
@@ -58,7 +82,7 @@ function StorefrontContent({ slug }: { slug: string }) {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [slug, page, attempt]);
+  }, [slug, page, attempt, setSearchParams]);
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
@@ -126,6 +150,7 @@ function StorefrontContent({ slug }: { slug: string }) {
                       <h4 className="break-words font-semibold">
                         <Link
                           to={`/products/${encodeURIComponent(product.id)}`}
+                          state={{ returnTo }}
                           className="hover:underline"
                         >
                           {product.name}
@@ -153,7 +178,7 @@ function StorefrontContent({ slug }: { slug: string }) {
                 <button
                   type="button"
                   disabled={page <= 1}
-                  onClick={() => setPage((n) => n - 1)}
+                  onClick={() => setPage(page - 1)}
                   className="rounded border px-3 py-2 disabled:opacity-50"
                 >
                   {t('pagination.previous')}
@@ -164,7 +189,7 @@ function StorefrontContent({ slug }: { slug: string }) {
                 <button
                   type="button"
                   disabled={page >= products.totalPages}
-                  onClick={() => setPage((n) => n + 1)}
+                  onClick={() => setPage(page + 1)}
                   className="rounded border px-3 py-2 disabled:opacity-50"
                 >
                   {t('pagination.next')}

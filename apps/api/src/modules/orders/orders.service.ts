@@ -12,6 +12,7 @@ import { getPrisma } from '../../lib/prisma.js';
 import { AppError } from '../../lib/errors.js';
 import { cartAction } from '../cart/cart.service.js';
 import { changeOrderStatus } from './order-state.js';
+import { enabledStorePaymentMethods } from '../../lib/store-payment-settings.js';
 
 const orderInclude = {
   statusHistory: { orderBy: [{ createdAt: 'asc' as const }, { id: 'asc' as const }] },
@@ -94,7 +95,45 @@ function checkedTotal(subtotal: number): number {
 
 export async function checkoutQuote(userId: string): Promise<CheckoutQuote> {
   const cart = await cartAction(userId, { kind: 'read' });
-  return { cart, deliveryFee: env.DELIVERY_FEE_MMK, total: checkedTotal(cart.subtotal) };
+  const storeSlugs = [...new Set(cart.items.map((item) => item.storeSlug))];
+  const stores = await getPrisma().store.findMany({
+    where: { slug: { in: storeSlugs } },
+    select: {
+      id: true,
+      name: true,
+      slug: true,
+      enabledPaymentMethods: true,
+      paymentInstructions: true,
+    },
+  });
+  const bySlug = new Map(stores.map((store) => [store.slug, store]));
+  const sellerGroups = storeSlugs.flatMap((slug) => {
+    const store = bySlug.get(slug);
+    return store
+      ? [
+          {
+            storeId: store.id,
+            storeName: store.name,
+            supportedMethods: enabledStorePaymentMethods(store),
+          },
+        ]
+      : [];
+  });
+  const availablePaymentMethods = sellerGroups.length
+    ? sellerGroups[0]!.supportedMethods.filter((method) =>
+        sellerGroups.every((group) => group.supportedMethods.includes(method)),
+      )
+    : [];
+  return {
+    cart,
+    deliveryFee: env.DELIVERY_FEE_MMK,
+    total: checkedTotal(cart.subtotal),
+    availablePaymentMethods,
+    paymentCompatibility: {
+      compatible: !cart.items.length || availablePaymentMethods.length > 0,
+      sellerGroups,
+    },
+  };
 }
 
 export async function createOrder(userId: string, input: CheckoutInput): Promise<OrderResponse> {
@@ -152,6 +191,16 @@ export async function createOrder(userId: string, input: CheckoutInput): Promise
     });
     if (products.length !== productIds.length)
       throw AppError.conflict('Product is no longer available');
+    const storesById = new Map(products.map((product) => [product.storeId, product.store]));
+    const commonPaymentMethods = [...storesById.values()]
+      .map(enabledStorePaymentMethods)
+      .reduce(
+        (common, methods) => common.filter((method) => methods.includes(method)),
+        [...enabledStorePaymentMethods(storesById.values().next().value!)],
+      );
+    if (!commonPaymentMethods.includes(input.paymentMethod)) {
+      throw AppError.conflict('Selected payment method is not available for every seller');
+    }
     const total = checkedTotal(subtotal);
     for (const item of items) {
       const result = await tx.product.updateMany({

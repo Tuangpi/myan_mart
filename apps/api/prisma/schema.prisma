@@ -158,6 +158,11 @@ model Store {
   slug                String      @unique
   description         String?
   logoUrl             String?     @map("logo_url")
+  nrcEncrypted        String?     @map("nrc_encrypted")
+  pickupAddress       String?     @map("pickup_address")
+  payoutAccountName   String?     @map("payout_account_name")
+  payoutAccountEncrypted String?  @map("payout_account_encrypted")
+  enabledPaymentMethods Json      @default("[\"COD\"]") @map("enabled_payment_methods")
   paymentInstructions Json        @default("{}") @map("payment_instructions")
   status              StoreStatus @default(PENDING)
   createdAt           DateTime    @default(now()) @map("created_at")

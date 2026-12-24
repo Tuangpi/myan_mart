@@ -84,6 +84,10 @@ export const sellerApplySchema = z.object({
   slug: z.string().trim().min(2).max(60),
   description: z.string().trim().max(1000).optional().nullable(),
   logoUrl: z.string().trim().url().max(500).optional().nullable(),
+  nrcNumber: z.string().trim().min(6).max(50),
+  pickupAddress: z.string().trim().min(5).max(1000),
+  payoutAccountName: z.string().trim().min(2).max(100),
+  payoutAccountNumber: z.string().trim().min(4).max(100),
 });
 
 export type SellerApplyInput = z.infer<typeof sellerApplySchema>;
@@ -268,6 +272,32 @@ export const sellerPaymentInstructionsSchema = z
     BANK_TRANSFER: z.string().trim().max(2000),
   })
   .strict();
+
+export const sellerPaymentSettingsSchema = z
+  .object({
+    enabledMethods: z
+      .array(z.enum(PAYMENT_METHODS))
+      .max(PAYMENT_METHODS.length)
+      .refine(
+        (methods) => new Set(methods).size === methods.length,
+        'Payment methods must be unique',
+      ),
+    instructions: sellerPaymentInstructionsSchema,
+  })
+  .strict()
+  .superRefine((value, context) => {
+    for (const method of value.enabledMethods) {
+      if (method !== 'COD' && !value.instructions[method].trim()) {
+        context.addIssue({
+          code: 'custom',
+          path: ['instructions', method],
+          message: `${method} instructions are required when enabled`,
+        });
+      }
+    }
+  });
+
+export type SellerPaymentSettingsInput = z.infer<typeof sellerPaymentSettingsSchema>;
 
 export const paymentSubmissionSchema = z
   .object({

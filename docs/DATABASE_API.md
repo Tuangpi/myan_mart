@@ -4,7 +4,7 @@
 
 - `users`: id, name, email, phone, password_hash, role, status, created_at
 - `addresses`: id, user_id, recipient_name, phone, region, city, address, notes
-- `stores`: id, owner_id, name, slug, description, logo_url, status, payment_instructions (JSON object)
+- `stores`: id, owner_id, name, slug, description, logo_url, status, enabled_payment_methods (JSON array), payment_instructions (JSON object)
 - `categories`: id, name, slug, parent_id, status
 - `products`: id, store_id, category_id, name, slug, description, price, stock, status
 - `product_images`: id, product_id, image_url, sort_order
@@ -73,7 +73,7 @@ Payment instructions GET/PATCH returns/accepts `{ KBZPAY, WAVEPAY, BANK_TRANSFER
 Buyer order responses add `statusHistory` and item `fulfillmentStatus`/`fulfillmentHistory`, with `{ status, createdAt }` timeline entries. The buyer detail UI polls every 15 seconds and supports manual refresh. Migrated historical items retain current fulfillment status; no historical item events are fabricated.
 
 ### Cart and Orders
-- GET `/api/checkout` — authenticated cart quote with server delivery fee and combined total.
+- GET `/api/checkout` — authenticated cart quote with server delivery fee, combined total, `availablePaymentMethods` (the intersection of methods enabled by all cart stores), and per-store compatibility details.
 - GET `/api/cart`
 - POST `/api/cart/items`
 - PATCH `/api/cart/items/:id`
@@ -86,7 +86,7 @@ Buyer order responses add `statusHistory` and item `fulfillmentStatus`/`fulfillm
 
 Buyer order responses include `canCancel`. Cancellation is owner-only, applies to the whole order, and requires unpaid COD in `CONFIRMED` or unpaid manual transfer in `PENDING_PAYMENT`; submitted/verified/refunded payment attempts block cancellation. Eligible cancellation restores remaining product inventory, updates the order to `CANCELLED`, and records status history atomically. Repeated/concurrent cancellation returns 409 after the first success without restoring stock twice. Foreign or missing orders return 404. Future payment/status writers must acquire the same order-row lock before checking and changing state.
 
-Checkout creates an order from the authenticated user's current cart. The request contains `address` (`recipientName`, `phone`, `region`, `city`, `address`, optional `notes`) and `paymentMethod` (`COD`, `KBZPAY`, `WAVEPAY`, `BANK_TRANSFER`). Client prices, totals and item lists are ignored. The response includes purchase-time item snapshots grouped in `sellerGroups`, per-seller subtotals, the combined subtotal, delivery fee and total. The flat fee is configured by `DELIVERY_FEE_MMK` (default 0 MMK).
+Checkout creates an order from the authenticated user's current cart. The request contains `address` (`recipientName`, `phone`, `region`, `city`, `address`, optional `notes`) and `paymentMethod` (`COD`, `KBZPAY`, `WAVEPAY`, `BANK_TRANSFER`). Sellers configure their enabled methods through GET/PATCH `/api/seller/payment-instructions`; enabled prepaid methods require non-empty public receiving instructions. Client prices, totals and item lists are ignored. The order writer locks the relevant stores and rechecks that the selected method remains enabled by every cart store, so a stale quote cannot create an incompatible combined order. The response includes purchase-time item snapshots grouped in `sellerGroups`, per-seller subtotals, the combined subtotal, delivery fee and total. The flat fee is configured by `DELIVERY_FEE_MMK` (default 0 MMK).
 
 Order list/detail routes return only orders belonging to the authenticated buyer. Lists use `page` and `pageSize`. Successful checkout clears purchased cart items; any validation, availability or stock failure leaves both inventory and cart unchanged. COD starts `CONFIRMED` with payment `PENDING`; prepaid orders start `PENDING_PAYMENT` pending later payment submission/verification.
 

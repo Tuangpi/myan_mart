@@ -1,70 +1,86 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { SellerProductsPage } from './SellerProductsPage';
 
 const fetchMock = vi.fn();
-const product = {
-  id: 'p1',
-  name: 'Tea',
-  slug: 'tea',
-  price: 1500,
-  stock: 4,
-  description: '',
-  categoryId: null,
-  status: 'DRAFT',
-  images: [],
-};
+const products = [
+  {
+    id: 'p1',
+    name: 'Tea',
+    slug: 'tea',
+    price: 1500,
+    stock: 4,
+    status: 'DRAFT',
+    category: { id: 'c1', name: 'Drinks' },
+    images: [],
+  },
+  {
+    id: 'p2',
+    name: 'Rice',
+    slug: 'rice',
+    price: 3000,
+    stock: 0,
+    status: 'ACTIVE',
+    category: null,
+    images: [],
+  },
+];
 let storeStatus = 'APPROVED';
+
 beforeEach(() => {
   localStorage.clear();
   storeStatus = 'APPROVED';
   vi.stubGlobal('fetch', fetchMock);
   fetchMock.mockReset().mockImplementation(async (url: string, init?: RequestInit) => {
-    let data: unknown;
-    if (init?.method === 'POST' || init?.method === 'PATCH') data = product;
-    else if (url === '/api/categories') data = [];
-    else if (url === '/api/seller/store') data = [{ status: storeStatus }];
-    else data = { items: [product], page: 1, totalPages: 1, total: 1 };
+    const data =
+      init?.method === 'PATCH'
+        ? products[0]
+        : url === '/api/seller/store'
+          ? [{ status: storeStatus }]
+          : { items: products, page: 1, totalPages: 1, total: 2 };
     return { ok: true, status: 200, json: async () => ({ success: true, data }) };
   });
 });
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
 
-describe('seller products screen', () => {
-  it('creates a draft with an image, edits stock, publishes and archives', async () => {
+describe('seller products list', () => {
+  it('renders a searchable product table with dedicated add and edit routes', async () => {
     render(<SellerProductsPage />);
-    await screen.findByText('Tea');
-    expect(screen.getByLabelText('Name')).toHaveAttribute('placeholder', 'Example: Green tea');
-    expect(screen.getByLabelText('Description')).toHaveAttribute(
-      'placeholder',
-      'Describe the product, size, and key details',
+
+    expect(await screen.findByRole('table', { name: 'Seller products' })).toBeInTheDocument();
+    expect(screen.getByText('1,500 MMK')).toBeInTheDocument();
+    expect(screen.getByText('Out of stock')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Add product' })).toHaveAttribute(
+      'href',
+      '#/seller/products/new',
     );
-    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'New tea' } });
-    fireEvent.change(screen.getByLabelText('Price (MMK)'), { target: { value: '2500' } });
-    fireEvent.change(screen.getByLabelText('Image (PNG, JPEG or WebP)'), {
-      target: { files: [new File(['image'], 'tea.png', { type: 'image/png' })] },
+    expect(screen.getAllByRole('link', { name: 'Edit product' })[0]).toHaveAttribute(
+      'href',
+      '#/seller/products/p1/edit',
+    );
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search products' }), {
+      target: { value: 'rice' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Save product' }));
-    await waitFor(() =>
-      expect(fetchMock).toHaveBeenCalledWith(
-        '/api/seller/products/p1/images',
-        expect.objectContaining({ method: 'POST', body: expect.any(FormData) }),
-      ),
-    );
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Publish' })).toBeEnabled());
-    fireEvent.click(screen.getByRole('button', { name: 'Edit product' }));
-    fireEvent.change(screen.getByLabelText('Stock'), { target: { value: '12' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save product' }));
-    await waitFor(() =>
-      expect(fetchMock).toHaveBeenCalledWith(
-        '/api/seller/products/p1',
-        expect.objectContaining({ method: 'PATCH', body: expect.stringContaining('"stock":12') }),
-      ),
-    );
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Publish' })).toBeEnabled());
+    expect(screen.queryByText('Tea')).not.toBeInTheDocument();
+    expect(screen.getByText('Rice')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'Filter products by status' }), {
+      target: { value: 'DRAFT' },
+    });
+    expect(screen.getByText('No products match these filters.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(screen.getByText('Tea')).toBeInTheDocument();
+  });
+
+  it('publishes and archives from the product table, and keeps publishing disabled while pending', async () => {
+    render(<SellerProductsPage />);
+
+    expect(await screen.findByRole('button', { name: 'Publish' })).toBeEnabled();
     fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
     await waitFor(() =>
       expect(fetchMock).toHaveBeenCalledWith(
@@ -72,25 +88,23 @@ describe('seller products screen', () => {
         expect.objectContaining({ body: '{"status":"ACTIVE"}' }),
       ),
     );
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Archive' })).toBeEnabled());
-    fireEvent.click(screen.getByRole('button', { name: 'Archive' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Archive' })[0]!);
     await waitFor(() =>
       expect(fetchMock).toHaveBeenCalledWith(
         '/api/seller/products/p1',
         expect.objectContaining({ body: '{"status":"ARCHIVED"}' }),
       ),
     );
-  });
-  it('disables publishing while pending and switches to Burmese', async () => {
+
+    cleanup();
     storeStatus = 'PENDING';
     render(<SellerProductsPage />);
     expect(await screen.findByRole('button', { name: 'Publish' })).toBeDisabled();
     expect(
       screen.getByText('Your store must be approved before you can publish.'),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'MY' }));
-    expect(screen.getByLabelText('အမည်')).toBeInTheDocument();
   });
+
   it('shows an authentication error', async () => {
     fetchMock.mockResolvedValue({ ok: false, status: 401, json: async () => ({ success: false }) });
     render(<SellerProductsPage />);

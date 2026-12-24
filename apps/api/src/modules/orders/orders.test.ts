@@ -33,7 +33,18 @@ beforeAll(async () => {
       stores.push(
         (
           await db.store.create({
-            data: { ownerId: user.id, name: `Store ${i}`, slug: randomUUID(), status: 'APPROVED' },
+            data: {
+              ownerId: user.id,
+              name: `Store ${i}`,
+              slug: randomUUID(),
+              status: 'APPROVED',
+              enabledPaymentMethods: ['COD', 'KBZPAY', 'WAVEPAY', 'BANK_TRANSFER'],
+              paymentInstructions: {
+                KBZPAY: 'KBZ account',
+                WAVEPAY: 'Wave account',
+                BANK_TRANSFER: 'Bank account',
+              },
+            },
           })
         ).id,
       );
@@ -221,6 +232,8 @@ describe('checkout and orders', () => {
       deliveryFee: 2500,
       total: 10500,
       cart: { subtotal: 8000 },
+      availablePaymentMethods: ['COD', 'KBZPAY', 'WAVEPAY', 'BANK_TRANSFER'],
+      paymentCompatibility: { compatible: true },
     });
     const res = await api('post', '/api/orders').send({
       ...input,
@@ -267,6 +280,79 @@ describe('checkout and orders', () => {
     );
     expect((await api('get', `/api/orders/${order.id}`, 1)).status).toBe(404);
     expect((await api('get', '/api/orders', 1)).body.data.total).toBe(0);
+  });
+
+  it('quotes only payment methods supported by every seller and blocks incompatible carts', async () => {
+    const first = await product();
+    const second = await product(1);
+    await db.store.update({
+      where: { id: stores[0] },
+      data: { enabledPaymentMethods: ['COD'], paymentInstructions: {} },
+    });
+    await db.store.update({
+      where: { id: stores[1] },
+      data: { enabledPaymentMethods: ['KBZPAY'], paymentInstructions: { KBZPAY: 'KBZ account' } },
+    });
+    await add(first.id);
+    await add(second.id);
+    try {
+      const quote = await api('get', '/api/checkout');
+      expect(quote.status).toBe(200);
+      expect(quote.body.data).toMatchObject({
+        availablePaymentMethods: [],
+        paymentCompatibility: {
+          compatible: false,
+          sellerGroups: expect.arrayContaining([
+            expect.objectContaining({ storeId: stores[0], supportedMethods: ['COD'] }),
+            expect.objectContaining({ storeId: stores[1], supportedMethods: ['KBZPAY'] }),
+          ]),
+        },
+      });
+      expect((await api('post', '/api/orders').send(input)).status).toBe(409);
+    } finally {
+      await db.store.update({
+        where: { id: stores[0] },
+        data: {
+          enabledPaymentMethods: ['COD', 'KBZPAY', 'WAVEPAY', 'BANK_TRANSFER'],
+          paymentInstructions: {
+            KBZPAY: 'KBZ account',
+            WAVEPAY: 'Wave account',
+            BANK_TRANSFER: 'Bank account',
+          },
+        },
+      });
+      await db.store.update({
+        where: { id: stores[1] },
+        data: {
+          enabledPaymentMethods: ['COD', 'KBZPAY', 'WAVEPAY', 'BANK_TRANSFER'],
+          paymentInstructions: {
+            KBZPAY: 'KBZ account',
+            WAVEPAY: 'Wave account',
+            BANK_TRANSFER: 'Bank account',
+          },
+        },
+      });
+    }
+  });
+
+  it('revalidates payment methods after the checkout quote becomes stale', async () => {
+    const p = await product();
+    await add(p.id);
+    expect((await api('get', '/api/checkout')).body.data.availablePaymentMethods).toContain(
+      'KBZPAY',
+    );
+    await db.store.update({ where: { id: stores[0] }, data: { enabledPaymentMethods: ['COD'] } });
+    try {
+      expect(
+        (await api('post', '/api/orders').send({ address, paymentMethod: 'KBZPAY' })).status,
+      ).toBe(409);
+      expect((await api('get', '/api/cart')).body.data.items).toHaveLength(1);
+    } finally {
+      await db.store.update({
+        where: { id: stores[0] },
+        data: { enabledPaymentMethods: ['COD', 'KBZPAY', 'WAVEPAY', 'BANK_TRANSFER'] },
+      });
+    }
   });
 
   it('rolls back the whole checkout for insufficient stock without clearing the cart', async () => {

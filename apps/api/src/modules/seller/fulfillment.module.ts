@@ -3,7 +3,7 @@ import {
   orderIdParamSchema,
   paginationQuerySchema,
   sellerFulfillmentSchema,
-  sellerPaymentInstructionsSchema,
+  sellerPaymentSettingsSchema,
 } from '@myanmart/shared';
 import { requireAuth, requireRole } from '../../middleware/auth.js';
 import { sendSuccess } from '../../lib/errors.js';
@@ -38,6 +38,6 @@ fulfillmentModule.get('/seller/payment-instructions', async (req: Request, res: 
 fulfillmentModule.patch('/seller/payment-instructions', async (req: Request, res: Response) => {
   sendSuccess(
     res,
-    await sellerInstructions(req.user!.id, sellerPaymentInstructionsSchema.parse(req.body)),
+    await sellerInstructions(req.user!.id, sellerPaymentSettingsSchema.parse(req.body)),
   );
 });

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { CheckCircle2, ImageOff, ShieldCheck, ShoppingBag, Store, Truck } from 'lucide-react';
 import { useI18n, type ProductDetail } from '@myanmart/shared';
 import { QuantityStepper } from '../components/QuantityStepper';
@@ -38,6 +38,7 @@ function resolveId(props: ProductDetailPageProps): string {
 function ProductDetailContent(props: ProductDetailPageProps) {
   const { t } = useI18n();
   const { user } = useAuth();
+  const location = useLocation();
   const navigate = useNavigate();
   const id = resolveId(props);
   const [product, setProduct] = useState<ProductDetail | null>(props.product ?? null);
@@ -48,6 +49,11 @@ function ProductDetailContent(props: ProductDetailPageProps) {
   const [adding, setAdding] = useState(false);
   const [cartMessage, setCartMessage] = useState('');
   const [cartFailed, setCartFailed] = useState(false);
+  const returnTo =
+    typeof (location.state as { returnTo?: unknown } | null)?.returnTo === 'string' &&
+    (location.state as { returnTo: string }).returnTo.startsWith('/')
+      ? (location.state as { returnTo: string }).returnTo
+      : '/';
 
   useEffect(() => {
     if (props.product) {
@@ -121,7 +127,7 @@ function ProductDetailContent(props: ProductDetailPageProps) {
 
   return (
     <div className="space-y-6">
-      <Link to="/" className="text-sm font-semibold text-primary hover:underline">
+      <Link to={returnTo} className="text-sm font-semibold text-primary hover:underline">
         ← {t('common.back')}
       </Link>
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(20rem,.9fr)]">

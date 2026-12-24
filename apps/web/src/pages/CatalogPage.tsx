@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { ArrowDownUp, RotateCcw, Search, SlidersHorizontal } from 'lucide-react';
 import {
   useI18n,
@@ -22,30 +23,59 @@ const SORT_OPTIONS: { value: SortField; labelKey: string }[] = [
   { value: 'price', labelKey: 'catalogPage.sortPrice' },
 ];
 
+function readPage(value: string | null): number {
+  const page = Number(value);
+  return Number.isSafeInteger(page) && page >= 1 ? page : 1;
+}
+
+function readSortField(value: string | null): SortField {
+  return SORT_OPTIONS.some((option) => option.value === value) ? (value as SortField) : 'createdAt';
+}
+
+function readSortOrder(value: string | null): 'asc' | 'desc' {
+  return value === 'asc' ? 'asc' : 'desc';
+}
+
 function CatalogContent() {
   const { t } = useI18n();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [categories, setCategories] = useState<CategoryResponse[]>([]);
   const [products, setProducts] = useState<ProductSummary[]>([]);
-  const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
-  const [search, setSearch] = useState('');
-  const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [categoryId, setCategoryId] = useState('');
-  const [sortBy, setSortBy] = useState<SortField>('createdAt');
-  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
+  const [search, setSearch] = useState(() => searchParams.get('search') ?? '');
+  const page = readPage(searchParams.get('page'));
+  const committedSearch = searchParams.get('search') ?? '';
+  const categoryId = searchParams.get('categoryId') ?? '';
+  const sortBy = readSortField(searchParams.get('sortBy'));
+  const sortOrder = readSortOrder(searchParams.get('sortOrder'));
+
+  function updateParams(updates: Record<string, string | null>) {
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      Object.entries(updates).forEach(([key, value]) => {
+        if (value) next.set(key, value);
+        else next.delete(key);
+      });
+      return next;
+    });
+  }
+
+  useEffect(() => {
+    setSearch(committedSearch);
+  }, [committedSearch]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      if (search.trim() !== debouncedSearch) {
-        setDebouncedSearch(search.trim());
-        setPage(1);
+      const nextSearch = search.trim();
+      if (nextSearch !== committedSearch) {
+        updateParams({ search: nextSearch || null, page: '1' });
       }
     }, 300);
     return () => clearTimeout(timer);
-  }, [search, debouncedSearch]);
+  }, [search, committedSearch]);
 
   useEffect(() => {
     let cancelled = false;
@@ -69,14 +99,23 @@ function CatalogContent() {
       sortBy,
       sortOrder,
     });
-    if (debouncedSearch) params.set('search', debouncedSearch);
+    if (committedSearch) params.set('search', committedSearch);
     if (categoryId) params.set('categoryId', categoryId);
     apiRequest<Paginated<ProductSummary>>(`/api/products?${params}`)
       .then((data) => {
         if (cancelled) return;
+        const nextTotalPages = data.totalPages ?? 0;
+        if (nextTotalPages > 0 && page > nextTotalPages) {
+          setSearchParams((current) => {
+            const next = new URLSearchParams(current);
+            next.set('page', String(nextTotalPages));
+            return next;
+          }, { replace: true });
+          return;
+        }
         setProducts(data.items ?? []);
         setTotal(data.total ?? 0);
-        setTotalPages(data.totalPages ?? 1);
+        setTotalPages(nextTotalPages);
       })
       .catch(() => {
         if (!cancelled) {
@@ -91,7 +130,7 @@ function CatalogContent() {
     return () => {
       cancelled = true;
     };
-  }, [page, debouncedSearch, categoryId, sortBy, sortOrder]);
+  }, [page, committedSearch, categoryId, sortBy, sortOrder, setSearchParams]);
 
   const showingText = useMemo(() => {
     if (loading) return t('common.loading');
@@ -100,15 +139,17 @@ function CatalogContent() {
     return t('catalogPage.showing', { count: products.length, total });
   }, [error, loading, products.length, t, total]);
   const filtersActive = Boolean(
-    search || categoryId || sortBy !== 'createdAt' || sortOrder !== 'desc',
+    committedSearch || categoryId || sortBy !== 'createdAt' || sortOrder !== 'desc',
   );
   const resetFilters = () => {
     setSearch('');
-    setDebouncedSearch('');
-    setCategoryId('');
-    setSortBy('createdAt');
-    setSortOrder('desc');
-    setPage(1);
+    updateParams({
+      page: '1',
+      search: null,
+      categoryId: null,
+      sortBy: null,
+      sortOrder: null,
+    });
   };
 
   return (
@@ -145,8 +186,7 @@ function CatalogContent() {
               <Select
                 value={categoryId}
                 onChange={(event) => {
-                  setCategoryId(event.target.value);
-                  setPage(1);
+                  updateParams({ categoryId: event.target.value || null, page: '1' });
                 }}
                 className="pl-9"
                 aria-label={t('catalogPage.filterCategory')}
@@ -165,8 +205,7 @@ function CatalogContent() {
               <Select
                 value={sortBy}
                 onChange={(event) => {
-                  setSortBy(event.target.value as SortField);
-                  setPage(1);
+                  updateParams({ sortBy: event.target.value === 'createdAt' ? null : event.target.value, page: '1' });
                 }}
                 className="pl-9"
                 aria-label={t('catalogPage.sortBy')}
@@ -183,8 +222,7 @@ function CatalogContent() {
             type="button"
             variant="outline"
             onClick={() => {
-              setSortOrder((value) => (value === 'asc' ? 'desc' : 'asc'));
-              setPage(1);
+              updateParams({ sortOrder: sortOrder === 'asc' ? null : 'asc', page: '1' });
             }}
             aria-label={t('catalogPage.sortOrder')}
           >
@@ -202,8 +240,7 @@ function CatalogContent() {
               size="sm"
               variant={categoryId ? 'outline' : 'secondary'}
               onClick={() => {
-                setCategoryId('');
-                setPage(1);
+                updateParams({ categoryId: null, page: '1' });
               }}
             >
               {t('catalogPage.allCategories')}
@@ -216,8 +253,7 @@ function CatalogContent() {
                 variant={categoryId === category.id ? 'secondary' : 'outline'}
                 className="shrink-0"
                 onClick={() => {
-                  setCategoryId(category.id);
-                  setPage(1);
+                  updateParams({ categoryId: category.id, page: '1' });
                 }}
               >
                 {category.name}
@@ -281,7 +317,7 @@ function CatalogContent() {
           <Button
             type="button"
             variant="outline"
-            onClick={() => setPage((value) => Math.max(1, value - 1))}
+            onClick={() => updateParams({ page: String(Math.max(1, page - 1)) })}
             disabled={loading || page <= 1}
           >
             {t('pagination.previous')}
@@ -292,7 +328,7 @@ function CatalogContent() {
           <Button
             type="button"
             variant="outline"
-            onClick={() => setPage((value) => Math.min(totalPages, value + 1))}
+            onClick={() => updateParams({ page: String(Math.min(totalPages, page + 1)) })}
             disabled={loading || page >= totalPages}
           >
             {t('pagination.next')}

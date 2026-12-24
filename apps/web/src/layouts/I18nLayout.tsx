@@ -4,12 +4,11 @@ import {
   Package,
   Store,
   ClipboardList,
-  ShieldCheck,
   LayoutDashboard,
   UserRound,
   Truck,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { HashRouter, Link, useInRouterContext, useLocation, useNavigate } from 'react-router-dom';
 import { Button } from '../components/ui/button';
 import { cn } from '../lib/utils';
@@ -17,6 +16,31 @@ import { useAuth } from '../contexts/auth-context';
 import { CART_UPDATED_EVENT } from '../lib/cart-events';
 import { readGuestCart } from '../lib/guest-cart';
 import { requestCart } from '../lib/cart';
+
+type WorkspaceMode = 'BUYER' | 'SELLER';
+
+function workspaceStorageKey(userId: string): string {
+  return `myanmart.workspace-mode.${userId}`;
+}
+
+function readWorkspaceMode(userId: string, role: string): WorkspaceMode {
+  if (role !== 'SELLER') return 'BUYER';
+  try {
+    return window.localStorage.getItem(workspaceStorageKey(userId)) === 'BUYER'
+      ? 'BUYER'
+      : 'SELLER';
+  } catch {
+    return 'SELLER';
+  }
+}
+
+function saveWorkspaceMode(userId: string, mode: WorkspaceMode): void {
+  try {
+    window.localStorage.setItem(workspaceStorageKey(userId), mode);
+  } catch {
+    // Ignore unavailable browser storage.
+  }
+}
 
 export function I18nLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -41,6 +65,11 @@ function I18nLayoutInner({ children }: { children: React.ReactNode }) {
   const { locale, setLocale, t } = useI18n();
   const { user, loading, signOut } = useAuth();
   const [cartCount, setCartCount] = useState(0);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const accountMenuRef = useRef<HTMLDetailsElement>(null);
+  const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>(() =>
+    user ? readWorkspaceMode(user.id, user.role) : 'BUYER',
+  );
   const { pathname: path } = useLocation();
   const navigate = useNavigate();
   const navItems = [
@@ -74,16 +103,45 @@ function I18nLayoutInner({ children }: { children: React.ReactNode }) {
 
   const visibleNavItems = navItems.filter((item) => {
     if (user?.role === 'ADMIN') return item.to === '/admin';
-    if (item.to.startsWith('/seller')) return user?.role === 'SELLER';
+    if (item.to.startsWith('/seller')) return user?.role === 'SELLER' && workspaceMode === 'SELLER';
     if (item.to === '/admin') return false;
-    if (item.to === '/orders') return !!user;
-    return true;
+    if (item.to === '/orders') return !!user && workspaceMode === 'BUYER';
+    if (item.to === '/cart') return workspaceMode === 'BUYER';
+    return workspaceMode === 'BUYER';
   });
+
+  function switchWorkspace() {
+    if (!user || user.role !== 'SELLER') return;
+    const nextMode: WorkspaceMode = workspaceMode === 'BUYER' ? 'SELLER' : 'BUYER';
+    saveWorkspaceMode(user.id, nextMode);
+    setWorkspaceMode(nextMode);
+    navigate(nextMode === 'SELLER' ? '/seller/products' : '/');
+  }
 
   async function handleSignOut() {
     await signOut();
     navigate('/');
   }
+
+  useEffect(() => {
+    setWorkspaceMode(user ? readWorkspaceMode(user.id, user.role) : 'BUYER');
+  }, [user?.id, user?.role]);
+
+  useEffect(() => {
+    if (!accountMenuOpen) return;
+    const closeOnOutsidePointerDown = (event: PointerEvent) => {
+      if (!accountMenuRef.current?.contains(event.target as Node)) setAccountMenuOpen(false);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setAccountMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', closeOnOutsidePointerDown);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsidePointerDown);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [accountMenuOpen]);
 
   useEffect(() => {
     if (loading) return;
@@ -94,7 +152,7 @@ function I18nLayoutInner({ children }: { children: React.ReactNode }) {
           setCartCount(readGuestCart().reduce((total, entry) => total + entry.quantity, 0));
         return;
       }
-      if (user.role === 'ADMIN') {
+      if (user.role === 'ADMIN' || workspaceMode === 'SELLER') {
         if (!cancelled) setCartCount(0);
         return;
       }
@@ -112,7 +170,7 @@ function I18nLayoutInner({ children }: { children: React.ReactNode }) {
       cancelled = true;
       window.removeEventListener(CART_UPDATED_EVENT, refreshCartCount);
     };
-  }, [loading, user]);
+  }, [loading, user, workspaceMode]);
 
   return (
     <main className="min-h-dvh bg-background">
@@ -157,39 +215,14 @@ function I18nLayoutInner({ children }: { children: React.ReactNode }) {
               </Link>
             ))}
           </nav>
-          {(user?.role === 'SELLER' || user?.role === 'ADMIN') && (
-            <details className="relative">
-              <summary
-                className="cursor-pointer list-none rounded-lg px-2 py-2 text-muted-foreground hover:bg-muted"
-                aria-label="Operations navigation"
-              >
-                <ShieldCheck className="size-5" />
-              </summary>
-              <div className="absolute right-0 top-11 z-30 grid w-52 gap-1 rounded-xl border border-border bg-card p-2 shadow-lg">
-                {user.role === 'SELLER' && (
-                  <Link
-                    className="rounded-lg px-3 py-2 text-sm hover:bg-muted"
-                    to="/payments/seller"
-                  >
-                    {t('payment.sellerReview')}
-                  </Link>
-                )}
-                {user.role === 'ADMIN' && (
-                  <>
-                    <Link
-                      className="rounded-lg px-3 py-2 text-sm hover:bg-muted"
-                      to="/payments/admin"
-                    >
-                      {t('payment.adminReview')}
-                    </Link>
-                  </>
-                )}
-              </div>
-            </details>
-          )}
           {!loading &&
             (user ? (
-              <details className="relative">
+              <details
+                ref={accountMenuRef}
+                open={accountMenuOpen}
+                onToggle={(event) => setAccountMenuOpen(event.currentTarget.open)}
+                className="relative"
+              >
                 <summary
                   className="flex cursor-pointer list-none items-center gap-2 rounded-lg px-2 py-2 text-sm font-semibold text-muted-foreground hover:bg-muted"
                   aria-label={t('account.menu')}
@@ -204,6 +237,17 @@ function I18nLayoutInner({ children }: { children: React.ReactNode }) {
                   <Link className="rounded-lg px-3 py-2 text-sm hover:bg-muted" to="/settings">
                     {t('account.settings')}
                   </Link>
+                  {user.role === 'SELLER' && (
+                    <button
+                      type="button"
+                      className="rounded-lg px-3 py-2 text-left text-sm hover:bg-muted"
+                      onClick={switchWorkspace}
+                    >
+                      {workspaceMode === 'BUYER'
+                        ? t('account.switchToSeller')
+                        : t('account.switchToBuyer')}
+                    </button>
+                  )}
                   {user.role === 'BUYER' && (
                     <Link
                       className="rounded-lg px-3 py-2 text-sm hover:bg-muted"

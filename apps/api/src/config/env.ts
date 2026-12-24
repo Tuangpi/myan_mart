@@ -11,6 +11,7 @@ const envSchema = z.object({
   JWT_EXPIRES_IN: z.string().default('7d'),
   UPLOAD_DIR: z.string().default('./storage/uploads'),
   MAX_UPLOAD_SIZE_MB: z.coerce.number().int().min(1).max(20).default(5),
+  VERIFICATION_ENCRYPTION_KEY: z.string().trim().optional(),
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
   DELIVERY_FEE_MMK: z.coerce.number().int().min(0).max(2147483647).default(0),
   PAYMENT_INSTRUCTIONS_KBZPAY: z.string().max(2000).default(''),
@@ -28,6 +29,10 @@ if (!parsed.success) {
     .join('\n');
   console.error(`Invalid environment configuration:\n${issues}`);
   throw new Error('Invalid environment configuration');
+}
+
+if (parsed.data.NODE_ENV === 'production' && !parsed.data.VERIFICATION_ENCRYPTION_KEY) {
+  throw new Error('VERIFICATION_ENCRYPTION_KEY environment variable is required in production');
 }
 
 export const env: Env = parsed.data;

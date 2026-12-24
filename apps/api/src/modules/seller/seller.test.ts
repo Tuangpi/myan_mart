@@ -5,6 +5,10 @@ import { getPrisma } from '../../lib/prisma.js';
 
 const app = createApp();
 const prisma = getPrisma();
+const png = Buffer.from(
+  '89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000049454e44ae426082',
+  'hex',
+);
 
 describe('seller application and admin approval', () => {
   const buyerEmail = `seller-app-buyer-${Date.now()}@test.local`;
@@ -56,11 +60,41 @@ describe('seller application and admin approval', () => {
     expect(res.status).toBe(401);
   });
 
+  it('requires an NRC back image', async () => {
+    const res = await request(app)
+      .post('/api/seller/apply')
+      .set('Authorization', `Bearer ${buyerToken}`)
+      .field({
+        name: 'Test Store',
+        slug: storeSlug,
+        nrcNumber: '12/ABC(N)123456',
+        pickupAddress: '123 Test Street, Yangon',
+        payoutAccountName: 'Buyer Applicant',
+        payoutAccountNumber: '1234567890',
+      })
+      .attach('nrcFront', png, { filename: 'nrc.png', contentType: 'image/png' })
+      .attach('selfieWithNrc', png, { filename: 'selfie.png', contentType: 'image/png' });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.message).toContain('NRC back');
+  });
+
   it('creates a pending store application', async () => {
     const res = await request(app)
       .post('/api/seller/apply')
       .set('Authorization', `Bearer ${buyerToken}`)
-      .send({ name: 'Test Store', slug: storeSlug, description: 'A test store' });
+      .field({
+        name: 'Test Store',
+        slug: storeSlug,
+        description: 'A test store',
+        nrcNumber: '12/ABC(N)123456',
+        pickupAddress: '123 Test Street, Yangon',
+        payoutAccountName: 'Buyer Applicant',
+        payoutAccountNumber: '1234567890',
+      })
+      .attach('nrcFront', png, { filename: 'nrc.png', contentType: 'image/png' })
+      .attach('nrcBack', png, { filename: 'nrc-back.png', contentType: 'image/png' })
+      .attach('selfieWithNrc', png, { filename: 'selfie.png', contentType: 'image/png' });
 
     expect(res.status).toBe(201);
     expect(res.body.success).toBe(true);
@@ -97,7 +131,38 @@ describe('seller application and admin approval', () => {
       .set('Authorization', `Bearer ${adminToken}`);
     expect(res.status).toBe(200);
     expect(Array.isArray(res.body.data)).toBe(true);
-    expect(res.body.data.some((s: { slug: string }) => s.slug === storeSlug)).toBe(true);
+    const seller = res.body.data.find((item: { slug: string }) => item.slug === storeSlug);
+    expect(seller).toMatchObject({
+      name: 'Test Store',
+      slug: storeSlug,
+      description: 'A test store',
+      owner: { name: 'Buyer Applicant', email: buyerEmail, phone: '09123456789', status: 'ACTIVE' },
+    });
+    expect(seller.nrcMasked).not.toContain('123456');
+    expect(seller.verificationDocuments).toHaveLength(3);
+    expect(
+      seller.verificationDocuments.map(
+        (document: { documentType: string }) => document.documentType,
+      ),
+    ).toEqual(expect.arrayContaining(['NRC_FRONT', 'NRC_BACK', 'SELFIE_WITH_NRC']));
+    expect(seller.verificationDocuments[0].url).toContain('/api/admin/sellers/');
+    expect(seller.owner.createdAt).toEqual(expect.any(String));
+  });
+
+  it('only permits seller-verification admins to retrieve private documents', async () => {
+    const sellers = await request(app)
+      .get('/api/admin/sellers')
+      .set('Authorization', `Bearer ${adminToken}`);
+    const seller = sellers.body.data.find((item: { id: string }) => item.id === storeId);
+    const documentUrl = seller.verificationDocuments[0].url;
+    expect(
+      (await request(app).get(documentUrl).set('Authorization', `Bearer ${buyerToken}`)).status,
+    ).toBe(403);
+    const response = await request(app)
+      .get(documentUrl)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(response.status).toBe(200);
+    expect(response.headers['cache-control']).toBe('private, no-store');
   });
 
   it('requires valid status on update', async () => {

@@ -27,6 +27,10 @@ const product = {
 const response = (data: unknown, status = 200) =>
   new Response(JSON.stringify({ success: status === 200, data }), { status });
 
+function lastProductRequest(): string {
+  return [...fetchMock.mock.calls].reverse().find(([input]) => String(input).startsWith('/api/products'))![0];
+}
+
 beforeEach(() => {
   localStorage.clear();
   window.history.replaceState(null, '', '/');
@@ -122,9 +126,17 @@ describe('storefront', () => {
     expect(await screen.findByText('Green tea')).toBeInTheDocument();
   });
   it('opens the hash route and responds to navigation between stores', async () => {
-    window.location.hash = '#/stores/tea-shop';
+    fetchMock.mockImplementation(async (url: string) =>
+      url.startsWith('/api/stores/')
+        ? response(profile)
+        : response({ items: [product], page: 2, pageSize: 12, total: 13, totalPages: 2 }),
+    );
+    window.location.hash = '#/stores/tea-shop?page=2';
     render(<App />);
     await screen.findByText('Green tea');
+    await waitFor(() =>
+      expect(new URL(lastProductRequest(), 'http://localhost').searchParams.get('page')).toBe('2'),
+    );
     window.location.hash = '#/stores/other%20shop';
     await waitFor(() =>
       expect(fetchMock).toHaveBeenCalledWith('/api/stores/other%20shop', expect.anything()),

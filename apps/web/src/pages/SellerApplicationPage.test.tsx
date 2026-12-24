@@ -79,17 +79,54 @@ describe('seller application page', () => {
       'placeholder',
       'example-store',
     );
+    expect(screen.getByLabelText('NRC number')).toHaveAttribute(
+      'placeholder',
+      'Example: 12/ABC(N)123456',
+    );
+    expect(screen.getByLabelText('Pickup / return address')).toHaveAttribute(
+      'placeholder',
+      'Example: No. 123, Main Street, Yangon',
+    );
+    expect(screen.getByLabelText('Payout account holder name')).toHaveAttribute(
+      'placeholder',
+      'Example: May Myint',
+    );
+    expect(screen.getByLabelText('Payout account number')).toHaveAttribute(
+      'placeholder',
+      'Example: 1234567890',
+    );
     fireEvent.change(screen.getByLabelText('Store name'), { target: { value: 'May Store' } });
     fireEvent.change(screen.getByLabelText('Store URL name (optional)'), {
       target: { value: 'may-store' },
     });
+    fireEvent.change(screen.getByLabelText('NRC number'), { target: { value: '12/ABC(N)123456' } });
+    fireEvent.change(screen.getByLabelText('Pickup / return address'), {
+      target: { value: '123 Test Street, Yangon' },
+    });
+    fireEvent.change(screen.getByLabelText('Payout account holder name'), {
+      target: { value: 'May' },
+    });
+    fireEvent.change(screen.getByLabelText('Payout account number'), {
+      target: { value: '1234567890' },
+    });
+    const file = new File(['image'], 'nrc.png', { type: 'image/png' });
+    fireEvent.change(screen.getByLabelText('NRC front image'), { target: { files: [file] } });
+    fireEvent.change(screen.getByLabelText('NRC back image'), { target: { files: [file] } });
+    fireEvent.change(screen.getByLabelText('Selfie holding NRC'), { target: { files: [file] } });
     fireEvent.click(screen.getByRole('button', { name: 'Submit application' }));
     await waitFor(() =>
       expect(fetchMock).toHaveBeenCalledWith(
         '/api/seller/apply',
-        expect.objectContaining({ method: 'POST', credentials: 'include' }),
+        expect.objectContaining({
+          method: 'POST',
+          credentials: 'include',
+          body: expect.any(FormData),
+        }),
       ),
     );
+    const applicationRequest = fetchMock.mock.calls.find(([url]) => url === '/api/seller/apply');
+    expect(applicationRequest?.[1]?.body).toBeInstanceOf(FormData);
+    expect((applicationRequest?.[1]?.body as FormData).get('nrcBack')).toBe(file);
     expect(
       await screen.findByText('Your application is pending administrator review.'),
     ).toBeInTheDocument();

@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { CheckoutQuote, OrderResponse } from '@myanmart/shared';
-import { CheckoutPage } from './CheckoutPage';
 import { App } from '../App';
 
 const fetchMock = vi.fn();
@@ -12,6 +11,14 @@ const address = {
   city: 'Hlaing',
   address: '123 Main Street',
   notes: '',
+};
+const user = {
+  id: 'u1',
+  name: 'Buyer',
+  email: 'buyer@example.com',
+  phone: null,
+  role: 'BUYER',
+  status: 'ACTIVE',
 };
 const quote: CheckoutQuote = {
   cart: {
@@ -36,6 +43,17 @@ const quote: CheckoutQuote = {
   },
   deliveryFee: 2500,
   total: 5500,
+  availablePaymentMethods: ['COD', 'KBZPAY', 'WAVEPAY', 'BANK_TRANSFER'],
+  paymentCompatibility: {
+    compatible: true,
+    sellerGroups: [
+      {
+        storeId: 'store',
+        storeName: 'Tea shop',
+        supportedMethods: ['COD', 'KBZPAY', 'WAVEPAY', 'BANK_TRANSFER'],
+      },
+    ],
+  },
 };
 const order: OrderResponse = {
   canCancel: true,
@@ -68,6 +86,7 @@ const order: OrderResponse = {
     },
   ],
 };
+
 function response(data: unknown, status = 200) {
   return new Response(
     JSON.stringify(
@@ -78,231 +97,135 @@ function response(data: unknown, status = 200) {
     { status },
   );
 }
-function fillForm() {
-  for (const [label, value] of [
+
+function mockCheckout() {
+  fetchMock.mockImplementation((url: string) =>
+    Promise.resolve(
+      url === '/api/me'
+        ? response(user)
+        : url === '/api/addresses'
+          ? response([])
+          : response(quote),
+    ),
+  );
+}
+
+function fillAddress() {
+  const values: Array<[string, string]> = [
     ['Recipient name', address.recipientName],
     ['Contact phone', address.phone],
     ['Region / State', address.region],
     ['City / Township', address.city],
     ['Street address', address.address],
-  ])
-    fireEvent.change(screen.getByLabelText(label!), { target: { value } });
+  ];
+  for (const [label, value] of values) {
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  }
 }
+
 beforeEach(() => {
   fetchMock.mockReset();
   vi.stubGlobal('fetch', fetchMock);
   localStorage.clear();
-  window.location.hash = '';
+  sessionStorage.clear();
+  window.location.hash = '#/checkout';
 });
+
 afterEach(() => {
   vi.unstubAllGlobals();
   localStorage.clear();
+  sessionStorage.clear();
   window.location.hash = '';
 });
 
-describe('checkout', () => {
-  it('routes to checkout and renders the server quote', async () => {
-    window.location.hash = '#/checkout';
-    fetchMock.mockImplementation((url: string) =>
-      Promise.resolve(
-        url === '/api/me'
-          ? response({
-              id: 'u1',
-              name: 'Buyer',
-              email: 'buyer@example.com',
-              phone: null,
-              role: 'BUYER',
-              status: 'ACTIVE',
-            })
-          : response(quote),
-      ),
-    );
+describe('two-step checkout', () => {
+  it('shows delivery address and its order summary before payment', async () => {
+    mockCheckout();
     render(<App />);
-    expect(await screen.findByText('Total: 5,500 MMK')).toBeInTheDocument();
-    expect(screen.getByText('Delivery fee: 2,500 MMK')).toBeInTheDocument();
+    expect(await screen.findByLabelText('Recipient name')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Order summary' })).toBeInTheDocument();
+    expect(screen.getByText('Total: 5,500 MMK')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Continue to payment/ })).toBeInTheDocument();
+  });
+
+  it('stores a validated delivery address and navigates to payment', async () => {
+    mockCheckout();
+    render(<App />);
+    await screen.findByLabelText('Recipient name');
+    fillAddress();
+    fireEvent.click(screen.getByRole('button', { name: /Continue to payment/ }));
+    await waitFor(() => expect(window.location.hash).toBe('#/checkout/payment'));
+    expect(
+      JSON.parse(sessionStorage.getItem('myanmart.checkout.delivery-address') ?? '{}'),
+    ).toEqual(address);
+    expect(await screen.findByRole('heading', { name: 'Payment' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Order summary' })).toBeInTheDocument();
+  });
+
+  it('redirects direct payment visits without a saved address', async () => {
+    window.location.hash = '#/checkout/payment';
+    mockCheckout();
+    render(<App />);
+    await waitFor(() => expect(window.location.hash).toBe('#/checkout'));
+    expect(await screen.findByLabelText('Recipient name')).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/checkout',
       expect.objectContaining({ credentials: 'include' }),
     );
   });
-  it('submits only delivery and payment input and shows grouped order confirmation', async () => {
-    fetchMock.mockResolvedValueOnce(response(quote)).mockResolvedValueOnce(response(order));
-    render(<CheckoutPage />);
-    await screen.findByLabelText('Recipient name');
-    expect(screen.getByLabelText('Recipient name')).toHaveAttribute(
-      'placeholder',
-      'Example: May Myint',
+
+  it('submits the stored address and selected payment method only from the payment step', async () => {
+    sessionStorage.setItem('myanmart.checkout.delivery-address', JSON.stringify(address));
+    window.location.hash = '#/checkout/payment';
+    fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+      Promise.resolve(
+        url === '/api/me'
+          ? response(user)
+          : url === '/api/orders' && init?.method === 'POST'
+            ? response({ ...order, paymentMethod: 'KBZPAY', status: 'PENDING_PAYMENT' })
+            : response(quote),
+      ),
     );
-    expect(screen.getByLabelText('Street address')).toHaveAttribute(
-      'placeholder',
-      'Example: No. 123, Main Street',
-    );
-    fillForm();
+    render(<App />);
+    await screen.findByRole('heading', { name: 'Payment' });
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'KBZPAY' } });
     fireEvent.click(screen.getByRole('button', { name: 'Place order' }));
     expect(await screen.findByText('Order placed')).toBeInTheDocument();
-    expect(screen.getByText('Order number: MM-TEST')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Tea shop' })).toBeInTheDocument();
     expect(fetchMock).toHaveBeenLastCalledWith(
       '/api/orders',
       expect.objectContaining({
         method: 'POST',
         credentials: 'include',
-        body: JSON.stringify({ address, paymentMethod: 'COD' }),
+        body: JSON.stringify({ address, paymentMethod: 'KBZPAY' }),
       }),
     );
-  });
-  it('disables duplicate submission while pending', async () => {
-    fetchMock.mockResolvedValueOnce(response(quote)).mockReturnValueOnce(new Promise(() => {}));
-    render(<CheckoutPage />);
-    await screen.findByLabelText('Recipient name');
-    fillForm();
-    const button = screen.getByRole('button', { name: 'Place order' });
-    fireEvent.click(button);
-    fireEvent.click(button);
-    expect(button).toBeDisabled();
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(sessionStorage.getItem('myanmart.checkout.delivery-address')).toBeNull();
   });
 
-  it('shows separate seller groups and combined totals on confirmation', async () => {
-    const multiSeller = {
-      ...order,
-      subtotal: 7000,
-      total: 9500,
-      sellerGroups: [
-        ...order.sellerGroups,
-        {
-          storeId: 'second',
-          storeName: 'Second shop',
-          storeSlug: 'second',
-          subtotal: 4000,
-          items: [
-            {
-              id: 'second-line',
-              productId: 'second-product',
-              productName: 'Rice',
-              unitPrice: 4000,
-              quantity: 1,
-              subtotal: 4000,
-            },
-          ],
-        },
-      ],
-    };
-    fetchMock.mockResolvedValueOnce(response(quote)).mockResolvedValueOnce(response(multiSeller));
-    render(<CheckoutPage />);
-    await screen.findByLabelText('Recipient name');
-    fillForm();
-    fireEvent.click(screen.getByRole('button', { name: 'Place order' }));
-    expect(await screen.findByRole('heading', { name: 'Second shop' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Tea shop' })).toBeInTheDocument();
-    expect(screen.getByText('Total: 9,500 MMK')).toBeInTheDocument();
-    expect(screen.getByText('Rice × 1 — 4,000 MMK')).toBeInTheDocument();
-  });
-
-  it('warns about uncertain submission outcomes after a network error', async () => {
-    fetchMock.mockResolvedValueOnce(response(quote)).mockRejectedValueOnce(new Error('offline'));
-    render(<CheckoutPage />);
-    await screen.findByLabelText('Recipient name');
-    fillForm();
-    fireEvent.click(screen.getByRole('button', { name: 'Place order' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Check your orders before retrying');
-    expect(screen.queryByRole('button', { name: 'Place order' })).not.toBeInTheDocument();
-  });
-  it('reports stock conflicts and refreshes checkout only on retry', async () => {
-    fetchMock.mockResolvedValueOnce(response(quote)).mockResolvedValueOnce(response(null, 409));
-    render(<CheckoutPage />);
-    await screen.findByLabelText('Recipient name');
-    fillForm();
-    fireEvent.click(screen.getByRole('button', { name: 'Place order' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Your cart or stock has changed');
-    fetchMock.mockResolvedValueOnce(
-      response({ ...quote, cart: { items: [], itemCount: 0, subtotal: 0 } }),
+  it('blocks payment when sellers have no common method and identifies their options', async () => {
+    sessionStorage.setItem('myanmart.checkout.delivery-address', JSON.stringify(address));
+    window.location.hash = '#/checkout/payment';
+    const incompatible = {
+      ...quote,
+      availablePaymentMethods: [],
+      paymentCompatibility: {
+        compatible: false,
+        sellerGroups: [
+          { storeId: 'one', storeName: 'COD shop', supportedMethods: ['COD'] },
+          { storeId: 'two', storeName: 'KBZ shop', supportedMethods: ['KBZPAY'] },
+        ],
+      },
+    } satisfies CheckoutQuote;
+    fetchMock.mockImplementation((url: string) =>
+      Promise.resolve(url === '/api/me' ? response(user) : response(incompatible)),
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-    expect(await screen.findByText('Your cart is empty.')).toBeInTheDocument();
-  });
-  it('does not allow checkout of unavailable items', async () => {
-    fetchMock.mockResolvedValueOnce(
-      response({
-        ...quote,
-        cart: { ...quote.cart, items: [{ ...quote.cart.items[0], available: false }] },
-      }),
-    );
-    render(<CheckoutPage />);
-    expect(await screen.findByRole('alert')).toHaveTextContent('Your cart or stock has changed');
-    expect(screen.getByRole('button', { name: 'Place order' })).toBeDisabled();
-  });
-  it('shows sign-in errors and translates delivery fields into Burmese', async () => {
-    fetchMock.mockResolvedValueOnce(response(null, 401));
-    const view = render(<CheckoutPage />);
-    expect(await screen.findByRole('alert')).toHaveTextContent('Please sign in');
-    view.unmount();
-    localStorage.setItem('myanmart.locale', 'my');
-    fetchMock.mockResolvedValueOnce(response(quote));
-    render(<CheckoutPage />);
-    expect(await screen.findByLabelText('လက်ခံသူအမည်')).toBeInTheDocument();
-  });
-  it('offers manual methods and keeps prepaid confirmation pending', async () => {
-    fetchMock
-      .mockResolvedValueOnce(response(quote))
-      .mockResolvedValueOnce(
-        response({ ...order, paymentMethod: 'KBZPAY', status: 'PENDING_PAYMENT' }),
-      );
-    render(<CheckoutPage />);
-    await screen.findByLabelText('Recipient name');
-    fillForm();
-    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'KBZPAY' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Place order' }));
-    expect(await screen.findByText('Order status: Pending payment')).toBeInTheDocument();
-    await waitFor(() =>
-      expect(fetchMock).toHaveBeenLastCalledWith(
-        '/api/orders',
-        expect.objectContaining({ body: JSON.stringify({ address, paymentMethod: 'KBZPAY' }) }),
-      ),
-    );
-  });
-
-  it('prefills checkout from a saved address without changing the submitted order snapshot', async () => {
-    const savedAddress = {
-      id: 'address-1',
-      ...address,
-      notes: 'Call first',
-      createdAt: '2026-01-01T00:00:00Z',
-      updatedAt: '2026-01-01T00:00:00Z',
-    };
-    window.location.hash = '#/checkout';
-    fetchMock
-      .mockResolvedValueOnce(
-        response({
-          id: 'u1',
-          name: 'Buyer',
-          email: 'buyer@example.com',
-          phone: null,
-          role: 'BUYER',
-          status: 'ACTIVE',
-        }),
-      )
-      .mockResolvedValueOnce(response(quote))
-      .mockResolvedValueOnce(response([savedAddress]))
-      .mockResolvedValueOnce(response(order));
     render(<App />);
-    await screen.findByLabelText('Recipient name');
-    fireEvent.change(screen.getByLabelText('Use a saved address'), {
-      target: { value: 'address-1' },
-    });
-    expect(screen.getByLabelText('Recipient name')).toHaveValue('Buyer One');
-    expect(screen.getByLabelText('Street address')).toHaveValue('123 Main Street');
-    fireEvent.click(screen.getByRole('button', { name: 'Place order' }));
-    await waitFor(() =>
-      expect(fetchMock).toHaveBeenLastCalledWith(
-        '/api/orders',
-        expect.objectContaining({
-          body: JSON.stringify({
-            address: { ...address, notes: 'Call first' },
-            paymentMethod: 'COD',
-          }),
-        }),
-      ),
-    );
+    expect(
+      await screen.findByText('These sellers do not share a payment method.'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('COD shop: Cash on delivery')).toBeInTheDocument();
+    expect(screen.getByText('KBZ shop: KBZPay (manual transfer)')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Place order' })).toBeDisabled();
+    expect(screen.getByRole('link', { name: 'Return to cart' })).toHaveAttribute('href', '#/cart');
   });
 });

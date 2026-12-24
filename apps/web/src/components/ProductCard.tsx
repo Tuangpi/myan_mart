@@ -1,6 +1,6 @@
 import { ShoppingBag, Store } from 'lucide-react';
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useI18n, type ProductSummary } from '@myanmart/shared';
 import { useAuth } from '../contexts/auth-context';
 import { cartErrorKey, requestCart } from '../lib/cart';
@@ -14,9 +14,11 @@ import { Card } from './ui/card';
 export function ProductCard({ product }: { product: ProductSummary }) {
   const { t } = useI18n();
   const { user } = useAuth();
+  const location = useLocation();
   const [adding, setAdding] = useState(false);
   const [message, setMessage] = useState('');
   const inStock = product.stock > 0;
+  const returnTo = `${location.pathname}${location.search}`;
 
   async function addToCart() {
     setAdding(true);
@@ -38,6 +40,7 @@ export function ProductCard({ product }: { product: ProductSummary }) {
     <Card className="group flex h-full flex-col overflow-hidden transition-all hover:-translate-y-0.5 hover:shadow-md">
       <Link
         to={`/products/${encodeURIComponent(product.id)}`}
+        state={{ returnTo }}
         className="relative block aspect-square overflow-hidden bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
       >
         {product.thumbnailUrl ? (
@@ -68,6 +71,7 @@ export function ProductCard({ product }: { product: ProductSummary }) {
         )}
         <Link
           to={`/products/${encodeURIComponent(product.id)}`}
+          state={{ returnTo }}
           className="line-clamp-2 font-bold leading-5 text-foreground hover:text-primary"
         >
           {product.name}
@@ -75,6 +79,7 @@ export function ProductCard({ product }: { product: ProductSummary }) {
         <p className="mt-2 text-lg font-black text-primary">{formatMMK(product.price)}</p>
         <Link
           to={`/stores/${encodeURIComponent(product.storeSlug)}`}
+          state={{ returnTo }}
           className="mt-1 inline-flex w-fit items-center gap-1 text-xs font-medium text-muted-foreground hover:text-primary"
         >
           <Store className="size-3.5" />
@@ -82,7 +87,9 @@ export function ProductCard({ product }: { product: ProductSummary }) {
         </Link>
         <div className="mt-4 flex items-center gap-2">
           <Button asChild variant="outline" size="sm" className="flex-1">
-            <Link to={`/products/${encodeURIComponent(product.id)}`}>{t('common.view')}</Link>
+            <Link to={`/products/${encodeURIComponent(product.id)}`} state={{ returnTo }}>
+              {t('common.view')}
+            </Link>
           </Button>
           <Button
             type="button"

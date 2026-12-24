@@ -4,7 +4,7 @@ import {
   type Paginated,
   type SellerOrderResponse,
   type SellerSalesSummary,
-  type SellerPaymentInstructions,
+  type SellerPaymentSettings,
 } from '@myanmart/shared';
 import { I18nLayout } from '../layouts/I18nLayout';
 import { requestOrder, OrderRequestError } from '../lib/orders';
@@ -29,7 +29,7 @@ function SellerOrdersContent() {
   const { t } = useI18n();
   const [orders, setOrders] = useState<Paginated<SellerOrderResponse> | null>(null);
   const [summary, setSummary] = useState<SellerSalesSummary | null>(null);
-  const [instructions, setInstructions] = useState<SellerPaymentInstructions | null>(null);
+  const [paymentSettings, setPaymentSettings] = useState<SellerPaymentSettings | null>(null);
   const [page, setPage] = useState(1);
   const [reload, setReload] = useState(0);
   const [error, setError] = useState('');
@@ -46,7 +46,7 @@ function SellerOrdersContent() {
         controller.signal,
       ),
       requestOrder<SellerSalesSummary>('/api/seller/sales-summary', undefined, controller.signal),
-      requestOrder<SellerPaymentInstructions>(
+      requestOrder<SellerPaymentSettings>(
         '/api/seller/payment-instructions',
         undefined,
         controller.signal,
@@ -56,7 +56,7 @@ function SellerOrdersContent() {
         if (!controller.signal.aborted) {
           setOrders(list);
           setSummary(totals);
-          setInstructions(saved);
+          setPaymentSettings(saved);
         }
       })
       .catch((err: unknown) => {
@@ -152,12 +152,12 @@ function SellerOrdersContent() {
           </p>
         </section>
       )}
-      {instructions && (
+      {paymentSettings && (
         <form
           className="rounded-2xl border border-border bg-card p-5 space-y-4 sm:p-6"
           onSubmit={(event) => {
             event.preventDefault();
-            void action('/api/seller/payment-instructions', instructions, true);
+            void action('/api/seller/payment-instructions', paymentSettings, true);
           }}
         >
           <div>
@@ -166,17 +166,57 @@ function SellerOrdersContent() {
               {t('fulfillment.instructionsNote')}
             </p>
           </div>
+          <label className="flex items-center gap-3 rounded-xl border border-border p-4 text-sm font-semibold">
+            <input
+              type="checkbox"
+              checked={paymentSettings.enabledMethods.includes('COD')}
+              disabled={busy}
+              onChange={(event) =>
+                setPaymentSettings({
+                  ...paymentSettings,
+                  enabledMethods: event.target.checked
+                    ? [...paymentSettings.enabledMethods, 'COD']
+                    : paymentSettings.enabledMethods.filter((method) => method !== 'COD'),
+                })
+              }
+            />
+            {t('checkoutPage.COD')}
+          </label>
           <div className="grid gap-4 md:grid-cols-3">
             {(['KBZPAY', 'WAVEPAY', 'BANK_TRANSFER'] as const).map((method) => (
-              <label className="grid gap-2 text-sm font-semibold" key={method}>
-                {t(`checkoutPage.${method}`)}
+              <label
+                className="grid gap-2 rounded-xl border border-border p-4 text-sm font-semibold"
+                key={method}
+              >
+                <span className="flex items-center gap-3">
+                  <input
+                    type="checkbox"
+                    checked={paymentSettings.enabledMethods.includes(method)}
+                    disabled={busy}
+                    onChange={(event) =>
+                      setPaymentSettings({
+                        ...paymentSettings,
+                        enabledMethods: event.target.checked
+                          ? [...paymentSettings.enabledMethods, method]
+                          : paymentSettings.enabledMethods.filter((enabled) => enabled !== method),
+                      })
+                    }
+                  />
+                  {t(`checkoutPage.${method}`)}
+                </span>
                 <Textarea
                   maxLength={2000}
                   disabled={busy}
-                  value={instructions[method]}
+                  value={paymentSettings.instructions[method]}
                   placeholder={t('fulfillment.instructionsPlaceholder')}
                   onChange={(event) =>
-                    setInstructions({ ...instructions, [method]: event.target.value })
+                    setPaymentSettings({
+                      ...paymentSettings,
+                      instructions: {
+                        ...paymentSettings.instructions,
+                        [method]: event.target.value,
+                      },
+                    })
                   }
                 />
               </label>

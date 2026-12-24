@@ -38,6 +38,15 @@ export interface CheckoutQuote {
   cart: CartResponse;
   deliveryFee: number;
   total: number;
+  availablePaymentMethods: PaymentMethod[];
+  paymentCompatibility: {
+    compatible: boolean;
+    sellerGroups: {
+      storeId: string;
+      storeName: string;
+      supportedMethods: PaymentMethod[];
+    }[];
+  };
 }
 
 export interface OrderItemResponse {
@@ -74,7 +83,14 @@ export interface SellerSalesSummary {
   activeSubtotal: number;
 }
 
-export type SellerPaymentInstructions = Record<'KBZPAY' | 'WAVEPAY' | 'BANK_TRANSFER', string>;
+export type PrepaidPaymentMethod = Exclude<PaymentMethod, 'COD'>;
+
+export type SellerPaymentInstructions = Record<PrepaidPaymentMethod, string>;
+
+export interface SellerPaymentSettings {
+  enabledMethods: PaymentMethod[];
+  instructions: SellerPaymentInstructions;
+}
 
 export interface OrderResponse {
   canCancel: boolean;

@@ -52,6 +52,9 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
 
+      - name: Scan source for obfuscated malware
+        run: npm run security:scan
+
       - name: Install dependencies
         run: npm ci
 

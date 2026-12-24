@@ -102,4 +102,18 @@ describe('profile page', () => {
     expect(await screen.findByText('Address saved.')).toBeInTheDocument();
     expect(screen.getByText('123 Main Street, Hlaing, Yangon')).toBeInTheDocument();
   });
+
+  it('does not show or load delivery addresses for administrators', async () => {
+    fetchMock.mockImplementation((url: string) =>
+      url === '/api/me' ? response({ ...user, role: 'ADMIN' }) : response(null, 404),
+    );
+
+    render(<App />);
+
+    expect(await screen.findByLabelText('Name')).toBeInTheDocument();
+    expect(screen.queryByText('Saved addresses')).not.toBeInTheDocument();
+    expect(screen.queryByText('You have no saved delivery addresses yet.')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Add delivery address' })).not.toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalledWith('/api/addresses');
+  });
 });
