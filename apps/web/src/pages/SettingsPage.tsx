@@ -49,12 +49,7 @@ function SettingsContent() {
         </CardHeader>
         <CardContent className="space-y-3">
           <p className="text-sm text-muted-foreground">{t('account.sessionDescription')}</p>
-          <Button
-            variant="destructive"
-            onClick={() =>
-              void signOut().then(() => navigate('/'))
-            }
-          >
+          <Button variant="destructive" onClick={() => void signOut().then(() => navigate('/'))}>
             {t('auth.signOut')}
           </Button>
         </CardContent>

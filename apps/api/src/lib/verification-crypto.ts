@@ -4,11 +4,14 @@ import { env } from '../config/env.js';
 function key(): Buffer {
   if (env.VERIFICATION_ENCRYPTION_KEY) {
     const value = Buffer.from(env.VERIFICATION_ENCRYPTION_KEY, 'base64');
-    if (value.length !== 32) throw new Error('VERIFICATION_ENCRYPTION_KEY must decode to exactly 32 bytes');
+    if (value.length !== 32)
+      throw new Error('VERIFICATION_ENCRYPTION_KEY must decode to exactly 32 bytes');
     return value;
   }
   // Development/test fallback. Production always requires the dedicated key.
-  return createHash('sha256').update(env.JWT_SECRET ?? 'development-only-verification-key').digest();
+  return createHash('sha256')
+    .update(env.JWT_SECRET ?? 'development-only-verification-key')
+    .digest();
 }
 
 export function encryptVerificationValue(value: string): string {

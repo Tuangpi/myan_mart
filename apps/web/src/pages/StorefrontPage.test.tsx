@@ -28,7 +28,9 @@ const response = (data: unknown, status = 200) =>
   new Response(JSON.stringify({ success: status === 200, data }), { status });
 
 function lastProductRequest(): string {
-  return [...fetchMock.mock.calls].reverse().find(([input]) => String(input).startsWith('/api/products'))![0];
+  return [...fetchMock.mock.calls]
+    .reverse()
+    .find(([input]) => String(input).startsWith('/api/products'))![0];
 }
 
 beforeEach(() => {

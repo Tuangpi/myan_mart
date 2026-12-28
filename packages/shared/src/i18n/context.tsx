@@ -1,7 +1,22 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
 import type { Locale } from './index';
 import { LOCALE_MESSAGES } from './locales.js';
-import { getAvailableLocales, getLocale, loadTranslations, setLocale, SUPPORTED_LOCALES, t } from './index';
+import {
+  getAvailableLocales,
+  getLocale,
+  loadTranslations,
+  setLocale,
+  SUPPORTED_LOCALES,
+  t,
+} from './index';
 
 let initialLocale: Locale | null = null;
 
@@ -14,7 +29,9 @@ function readStoredLocale(): Locale {
     }
     if (typeof navigator !== 'undefined' && navigator.language) {
       const supported = SUPPORTED_LOCALES.some((l) =>
-        l === 'my' ? navigator.language.toLowerCase().startsWith('my') : l === navigator.language.toLowerCase(),
+        l === 'my'
+          ? navigator.language.toLowerCase().startsWith('my')
+          : l === navigator.language.toLowerCase(),
       );
       if (supported) {
         const locales = getAvailableLocales();

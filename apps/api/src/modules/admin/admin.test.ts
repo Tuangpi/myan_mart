@@ -32,8 +32,13 @@ describe('admin authorization and reports', () => {
       phone: '09123456789',
       password,
     });
-    await prisma.user.update({ where: { id: sellerRes.body.data.user.id }, data: { role: 'SELLER' } });
-    const sellerLogin = await request(app).post('/api/login').send({ email: sellerEmail, password });
+    await prisma.user.update({
+      where: { id: sellerRes.body.data.user.id },
+      data: { role: 'SELLER' },
+    });
+    const sellerLogin = await request(app)
+      .post('/api/login')
+      .send({ email: sellerEmail, password });
     sellerToken = sellerLogin.body.data.token;
 
     const adminRes = await request(app).post('/api/register').send({
@@ -42,15 +47,25 @@ describe('admin authorization and reports', () => {
       phone: '09999999999',
       password,
     });
-    await prisma.user.update({ where: { id: adminRes.body.data.user.id }, data: { role: 'ADMIN' } });
+    await prisma.user.update({
+      where: { id: adminRes.body.data.user.id },
+      data: { role: 'ADMIN' },
+    });
     const adminLogin = await request(app).post('/api/login').send({ email: adminEmail, password });
     adminToken = adminLogin.body.data.token;
 
     const safetyRes = await request(app).post('/api/register').send({
-      name: 'Safety Admin', email: safetyEmail, phone: '09888888888', password,
+      name: 'Safety Admin',
+      email: safetyEmail,
+      phone: '09888888888',
+      password,
     });
-    await prisma.user.update({ where: { id: safetyRes.body.data.user.id }, data: { role: 'ADMIN', adminRole: 'TRUST_SAFETY' } });
-    safetyToken = (await request(app).post('/api/login').send({ email: safetyEmail, password })).body.data.token;
+    await prisma.user.update({
+      where: { id: safetyRes.body.data.user.id },
+      data: { role: 'ADMIN', adminRole: 'TRUST_SAFETY' },
+    });
+    safetyToken = (await request(app).post('/api/login').send({ email: safetyEmail, password }))
+      .body.data.token;
   });
 
   afterAll(async () => {
@@ -62,10 +77,14 @@ describe('admin authorization and reports', () => {
 
   it('requires a reason, records an audit entry, and enforces scoped admin access', async () => {
     const buyer = await prisma.user.findUniqueOrThrow({ where: { email: buyerEmail } });
-    expect((await request(app)
-      .patch(`/api/admin/users/${buyer.id}/status`)
-      .set('Authorization', `Bearer ${adminToken}`)
-      .send({ status: 'RESTRICTED' })).status).toBe(422);
+    expect(
+      (
+        await request(app)
+          .patch(`/api/admin/users/${buyer.id}/status`)
+          .set('Authorization', `Bearer ${adminToken}`)
+          .send({ status: 'RESTRICTED' })
+      ).status,
+    ).toBe(422);
 
     const updated = await request(app)
       .patch(`/api/admin/users/${buyer.id}/status`)
@@ -73,13 +92,23 @@ describe('admin authorization and reports', () => {
       .send({ status: 'RESTRICTED', reason: 'Repeated fake orders' });
     expect(updated.status).toBe(200);
     expect(updated.body.data.status).toBe('RESTRICTED');
-    expect(await prisma.auditLog.findFirst({ where: { entityId: buyer.id, action: 'user.status.updated' } })).toMatchObject({
+    expect(
+      await prisma.auditLog.findFirst({
+        where: { entityId: buyer.id, action: 'user.status.updated' },
+      }),
+    ).toMatchObject({
       metadata: expect.objectContaining({ reason: 'Repeated fake orders' }),
     });
     await prisma.user.update({ where: { id: buyer.id }, data: { status: 'ACTIVE' } });
 
-    expect((await request(app).get('/api/admin/cases').set('Authorization', `Bearer ${safetyToken}`)).status).toBe(200);
-    expect((await request(app).get('/api/admin/products').set('Authorization', `Bearer ${safetyToken}`)).status).toBe(403);
+    expect(
+      (await request(app).get('/api/admin/cases').set('Authorization', `Bearer ${safetyToken}`))
+        .status,
+    ).toBe(200);
+    expect(
+      (await request(app).get('/api/admin/products').set('Authorization', `Bearer ${safetyToken}`))
+        .status,
+    ).toBe(403);
   });
 
   const getRoutes = [
@@ -98,25 +127,39 @@ describe('admin authorization and reports', () => {
       expect((await request(app).get(route)).status).toBe(401);
     });
     it(`rejects ${route} for buyer`, async () => {
-      expect((await request(app).get(route).set('Authorization', `Bearer ${buyerToken}`)).status).toBe(403);
+      expect(
+        (await request(app).get(route).set('Authorization', `Bearer ${buyerToken}`)).status,
+      ).toBe(403);
     });
     it(`rejects ${route} for seller`, async () => {
-      expect((await request(app).get(route).set('Authorization', `Bearer ${sellerToken}`)).status).toBe(403);
+      expect(
+        (await request(app).get(route).set('Authorization', `Bearer ${sellerToken}`)).status,
+      ).toBe(403);
     });
     it(`allows admin to read ${route}`, async () => {
-      expect((await request(app).get(route).set('Authorization', `Bearer ${adminToken}`)).status).toBe(200);
+      expect(
+        (await request(app).get(route).set('Authorization', `Bearer ${adminToken}`)).status,
+      ).toBe(200);
     });
   }
 
   for (const route of ['/api/admin/sellers/invalid/status', '/api/admin/products/invalid/status']) {
     it(`rejects ${route} for buyer and seller`, async () => {
       expect(
-        (await request(app).patch(route).set('Authorization', `Bearer ${buyerToken}`).send({ status: 'APPROVED' }))
-          .status,
+        (
+          await request(app)
+            .patch(route)
+            .set('Authorization', `Bearer ${buyerToken}`)
+            .send({ status: 'APPROVED' })
+        ).status,
       ).toBe(403);
       expect(
-        (await request(app).patch(route).set('Authorization', `Bearer ${sellerToken}`).send({ status: 'APPROVED' }))
-          .status,
+        (
+          await request(app)
+            .patch(route)
+            .set('Authorization', `Bearer ${sellerToken}`)
+            .send({ status: 'APPROVED' })
+        ).status,
       ).toBe(403);
     });
   }

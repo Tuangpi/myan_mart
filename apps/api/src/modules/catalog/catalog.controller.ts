@@ -8,7 +8,11 @@ import {
 import type { ProductListQuery, ProductIdParam, StoreSlugParam } from '@myanmart/shared';
 import type { NextFunction, Request, Response } from 'express';
 
-export async function getCategories(_req: Request, res: Response, next: NextFunction): Promise<void> {
+export async function getCategories(
+  _req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
   try {
     const prisma = getPrisma();
     const categories = await prisma.category.findMany({
@@ -130,7 +134,11 @@ export async function getProducts(req: Request, res: Response, next: NextFunctio
   }
 }
 
-export async function getProductById(req: Request, res: Response, next: NextFunction): Promise<void> {
+export async function getProductById(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
   try {
     const prisma = getPrisma();
 
@@ -142,8 +150,7 @@ export async function getProductById(req: Request, res: Response, next: NextFunc
     const id = param.id;
 
     // Support lookup by UUID or slug
-    const isUuid =
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
 
     const product = await prisma.product.findFirst({
       where: {
@@ -189,7 +196,11 @@ export async function getProductById(req: Request, res: Response, next: NextFunc
   }
 }
 
-export async function getStoreBySlug(req: Request, res: Response, next: NextFunction): Promise<void> {
+export async function getStoreBySlug(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
   try {
     const prisma = getPrisma();
 

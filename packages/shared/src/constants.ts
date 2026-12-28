@@ -7,7 +7,14 @@ export type UserStatus = (typeof USER_STATUSES)[number];
 export const STORE_STATUSES = ['PENDING', 'APPROVED', 'REJECTED', 'SUSPENDED', 'BANNED'] as const;
 export type StoreStatus = (typeof STORE_STATUSES)[number];
 
-export const PRODUCT_STATUSES = ['DRAFT', 'PENDING_REVIEW', 'ACTIVE', 'HIDDEN', 'REJECTED', 'ARCHIVED'] as const;
+export const PRODUCT_STATUSES = [
+  'DRAFT',
+  'PENDING_REVIEW',
+  'ACTIVE',
+  'HIDDEN',
+  'REJECTED',
+  'ARCHIVED',
+] as const;
 export type ProductStatus = (typeof PRODUCT_STATUSES)[number];
 
 export const ORDER_STATUSES = [

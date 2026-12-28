@@ -88,7 +88,9 @@ describe('authentication pages', () => {
           }),
         );
       }
-      return Promise.resolve(response({ items: [], page: 1, pageSize: 20, total: 0, totalPages: 0 }));
+      return Promise.resolve(
+        response({ items: [], page: 1, pageSize: 20, total: 0, totalPages: 0 }),
+      );
     });
 
     render(<App />);

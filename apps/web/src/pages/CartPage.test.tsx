@@ -52,7 +52,18 @@ describe('shopping cart UI', () => {
   it('routes to an empty cart and offers shopping navigation', async () => {
     window.location.hash = '#/cart';
     fetchMock.mockImplementation((url: string) =>
-      Promise.resolve(url === '/api/me' ? response({ id: 'u1', name: 'Buyer', email: 'buyer@example.com', phone: null, role: 'BUYER', status: 'ACTIVE' }) : response(empty)),
+      Promise.resolve(
+        url === '/api/me'
+          ? response({
+              id: 'u1',
+              name: 'Buyer',
+              email: 'buyer@example.com',
+              phone: null,
+              role: 'BUYER',
+              status: 'ACTIVE',
+            })
+          : response(empty),
+      ),
     );
     render(<App />);
     expect(await screen.findByText('Your cart is empty.')).toBeInTheDocument();
@@ -64,7 +75,10 @@ describe('shopping cart UI', () => {
   });
 
   it('renders current guest prices, edits quantities and removes items', async () => {
-    localStorage.setItem('myanmart.guest-cart', JSON.stringify([{ productId: 'product', quantity: 2 }]));
+    localStorage.setItem(
+      'myanmart.guest-cart',
+      JSON.stringify([{ productId: 'product', quantity: 2 }]),
+    );
     fetchMock.mockImplementation(() => Promise.resolve(response(product)));
     render(<CartPage />);
     const quantity = await screen.findByRole('spinbutton', { name: 'Quantity — Tea' });
@@ -76,32 +90,51 @@ describe('shopping cart UI', () => {
     fireEvent.change(quantity, { target: { value: '3' } });
     fireEvent.click(screen.getByRole('button', { name: 'Update quantity' }));
     await waitFor(() => expect(screen.getByRole('spinbutton')).toHaveValue(3));
-    expect(JSON.parse(localStorage.getItem('myanmart.guest-cart') ?? '[]')).toEqual([{ productId: 'product', quantity: 3 }]);
+    expect(JSON.parse(localStorage.getItem('myanmart.guest-cart') ?? '[]')).toEqual([
+      { productId: 'product', quantity: 3 },
+    ]);
     fireEvent.click(screen.getByRole('button', { name: 'Remove — Tea' }));
     expect(await screen.findByText('Your cart is empty.')).toBeInTheDocument();
     expect(localStorage.getItem('myanmart.guest-cart')).toBeNull();
   });
 
   it('shows unavailable local items', async () => {
-    localStorage.setItem('myanmart.guest-cart', JSON.stringify([{ productId: 'missing', quantity: 1 }]));
+    localStorage.setItem(
+      'myanmart.guest-cart',
+      JSON.stringify([{ productId: 'missing', quantity: 1 }]),
+    );
     fetchMock.mockResolvedValueOnce(response(null, 404));
     render(<CartPage />);
-    expect(await screen.findByText('This product is no longer available. Please remove it from your cart.')).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        'This product is no longer available. Please remove it from your cart.',
+      ),
+    ).toBeInTheDocument();
     expect(screen.getByRole('spinbutton')).toBeDisabled();
   });
 
   it('shows current guest stock changes', async () => {
-    localStorage.setItem('myanmart.guest-cart', JSON.stringify([{ productId: 'product', quantity: 2 }]));
+    localStorage.setItem(
+      'myanmart.guest-cart',
+      JSON.stringify([{ productId: 'product', quantity: 2 }]),
+    );
     fetchMock.mockResolvedValueOnce(response({ ...product, stock: 0 }));
     render(<CartPage />);
-    expect(await screen.findByText('Stock has changed. Please check the available quantity and try again.')).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        'Stock has changed. Please check the available quantity and try again.',
+      ),
+    ).toBeInTheDocument();
     expect(screen.getByRole('spinbutton')).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Remove — Tea' })).toBeEnabled();
   });
 
   it('disables edits for unavailable items and supports Burmese messages', async () => {
     localStorage.setItem('myanmart.locale', 'my');
-    localStorage.setItem('myanmart.guest-cart', JSON.stringify([{ productId: 'product', quantity: 1 }]));
+    localStorage.setItem(
+      'myanmart.guest-cart',
+      JSON.stringify([{ productId: 'product', quantity: 1 }]),
+    );
     fetchMock.mockResolvedValueOnce(response({ ...product, status: 'ARCHIVED' }));
     render(<CartPage />);
     expect(
@@ -127,25 +160,37 @@ describe('shopping cart UI', () => {
   });
 
   it('hydrates, edits, and removes a guest cart from current public product data', async () => {
-    localStorage.setItem('myanmart.guest-cart', JSON.stringify([{ productId: 'product', quantity: 2 }]));
+    localStorage.setItem(
+      'myanmart.guest-cart',
+      JSON.stringify([{ productId: 'product', quantity: 2 }]),
+    );
     fetchMock.mockImplementation((url: string) => {
       if (url === '/api/products/product') return Promise.resolve(response(product));
       return Promise.resolve(response(null, 401));
     });
     render(<CartPage />);
-    expect(await screen.findByText('Your cart is saved on this device. Sign in at checkout to place your order.')).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        'Your cart is saved on this device. Sign in at checkout to place your order.',
+      ),
+    ).toBeInTheDocument();
     expect(screen.getByRole('spinbutton')).toHaveValue(2);
     fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '3' } });
     fireEvent.click(screen.getByRole('button', { name: 'Update quantity' }));
     await waitFor(() => expect(screen.getByRole('spinbutton')).toHaveValue(3));
-    expect(JSON.parse(localStorage.getItem('myanmart.guest-cart') ?? '[]')).toEqual([{ productId: 'product', quantity: 3 }]);
+    expect(JSON.parse(localStorage.getItem('myanmart.guest-cart') ?? '[]')).toEqual([
+      { productId: 'product', quantity: 3 },
+    ]);
     fireEvent.click(screen.getByRole('button', { name: 'Remove — Tea' }));
     expect(await screen.findByText('Your cart is empty.')).toBeInTheDocument();
     expect(localStorage.getItem('myanmart.guest-cart')).toBeNull();
   });
 
   it('reports network failures without showing an empty cart', async () => {
-    localStorage.setItem('myanmart.guest-cart', JSON.stringify([{ productId: 'product', quantity: 1 }]));
+    localStorage.setItem(
+      'myanmart.guest-cart',
+      JSON.stringify([{ productId: 'product', quantity: 1 }]),
+    );
     fetchMock.mockRejectedValueOnce(new Error('offline'));
     render(<CartPage />);
     expect(await screen.findByRole('alert')).toHaveTextContent('Failed to update cart.');

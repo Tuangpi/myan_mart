@@ -10,7 +10,9 @@ export interface ImageStorage {
   path(key: string): string;
 }
 
-export function createImageStorage(directory: 'products' | 'receipts' | 'seller-verifications'): ImageStorage {
+export function createImageStorage(
+  directory: 'products' | 'receipts' | 'seller-verifications',
+): ImageStorage {
   return {
     path(key) {
       if (!/^[0-9a-f-]{36}\.(png|jpg|webp)$/.test(key)) throw AppError.notFound('Image not found');

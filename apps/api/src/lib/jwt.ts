@@ -20,7 +20,9 @@ function getSecret(): string {
 
 function getSignOptions(): SignOptions {
   const expiresIn = env.JWT_EXPIRES_IN;
-  return { expiresIn: typeof expiresIn === 'number' ? expiresIn : (expiresIn as unknown as StringValue) };
+  return {
+    expiresIn: typeof expiresIn === 'number' ? expiresIn : (expiresIn as unknown as StringValue),
+  };
 }
 
 export function signToken(user: AuthUser): string {

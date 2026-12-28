@@ -96,15 +96,30 @@ export function formatPlural(
     }
     const num = Number(count);
     if (k === 'zero') {
-      if (num === 0) { key = k; break; }
+      if (num === 0) {
+        key = k;
+        break;
+      }
     } else if (k === 'one') {
-      if (num === 1) { key = k; break; }
+      if (num === 1) {
+        key = k;
+        break;
+      }
     } else if (k === 'two') {
-      if (num === 2) { key = k; break; }
+      if (num === 2) {
+        key = k;
+        break;
+      }
     } else if (k === 'few') {
-      if ([2, 3, 4].includes(num)) { key = k; break; }
+      if ([2, 3, 4].includes(num)) {
+        key = k;
+        break;
+      }
     } else if (k === 'many') {
-      if (num % 10 === 0 || (num >= 10 && num < 20)) { key = k; break; }
+      if (num % 10 === 0 || (num >= 10 && num < 20)) {
+        key = k;
+        break;
+      }
     }
   }
   const fn = key ? plural[key] : undefined;

@@ -16,23 +16,36 @@ describe('App', () => {
 
   it('redirects an authenticated admin from the root route to the dashboard', async () => {
     window.location.hash = '#/';
-    vi.stubGlobal('fetch', vi.fn((url: string) => {
-      if (url === '/api/me') {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) => {
+        if (url === '/api/me') {
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: async () => ({
+              success: true,
+              data: {
+                id: 'admin-1',
+                name: 'Admin',
+                email: 'admin@example.com',
+                phone: null,
+                role: 'ADMIN',
+                status: 'ACTIVE',
+              },
+            }),
+          });
+        }
         return Promise.resolve({
           ok: true,
           status: 200,
           json: async () => ({
             success: true,
-            data: { id: 'admin-1', name: 'Admin', email: 'admin@example.com', phone: null, role: 'ADMIN', status: 'ACTIVE' },
+            data: { items: [], page: 1, pageSize: 20, total: 0, totalPages: 0 },
           }),
         });
-      }
-      return Promise.resolve({
-        ok: true,
-        status: 200,
-        json: async () => ({ success: true, data: { items: [], page: 1, pageSize: 20, total: 0, totalPages: 0 } }),
-      });
-    }));
+      }),
+    );
 
     render(<App />);
 
@@ -42,34 +55,52 @@ describe('App', () => {
 
   it('opens a bookmarked admin management route directly', async () => {
     window.location.hash = '#/admin/products';
-    vi.stubGlobal('fetch', vi.fn((url: string) => {
-      if (url === '/api/me') {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) => {
+        if (url === '/api/me') {
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: async () => ({
+              success: true,
+              data: {
+                id: 'admin-1',
+                name: 'Admin',
+                email: 'admin@example.com',
+                phone: null,
+                role: 'ADMIN',
+                status: 'ACTIVE',
+              },
+            }),
+          });
+        }
+        if (url.includes('/api/admin/products')) {
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: async () => ({
+              success: true,
+              data: { items: [], page: 1, pageSize: 20, total: 0, totalPages: 0 },
+            }),
+          });
+        }
         return Promise.resolve({
           ok: true,
           status: 200,
           json: async () => ({
             success: true,
-            data: { id: 'admin-1', name: 'Admin', email: 'admin@example.com', phone: null, role: 'ADMIN', status: 'ACTIVE' },
+            data: { items: [], page: 1, pageSize: 20, total: 0, totalPages: 0 },
           }),
         });
-      }
-      if (url.includes('/api/admin/products')) {
-        return Promise.resolve({
-          ok: true,
-          status: 200,
-          json: async () => ({ success: true, data: { items: [], page: 1, pageSize: 20, total: 0, totalPages: 0 } }),
-        });
-      }
-      return Promise.resolve({
-        ok: true,
-        status: 200,
-        json: async () => ({ success: true, data: { items: [], page: 1, pageSize: 20, total: 0, totalPages: 0 } }),
-      });
-    }));
+      }),
+    );
 
     render(<App />);
 
-    expect(await screen.findByText('Moderate products before or after they reach buyers.')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Moderate products before or after they reach buyers.'),
+    ).toBeInTheDocument();
     expect(screen.getByText('No products found.')).toBeInTheDocument();
     expect(window.location.hash).toBe('#/admin/products');
   });

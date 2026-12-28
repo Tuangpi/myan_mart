@@ -55,13 +55,7 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
 }
 
 export type AdminPermission =
-  | 'USERS'
-  | 'SELLERS'
-  | 'TRUST_SAFETY'
-  | 'CATALOG'
-  | 'FINANCE'
-  | 'AUDIT'
-  | 'STAFF';
+  'USERS' | 'SELLERS' | 'TRUST_SAFETY' | 'CATALOG' | 'FINANCE' | 'AUDIT' | 'STAFF';
 
 const adminPermissions: Record<string, readonly AdminPermission[]> = {
   SUPER_ADMIN: ['USERS', 'SELLERS', 'TRUST_SAFETY', 'CATALOG', 'FINANCE', 'AUDIT', 'STAFF'],
@@ -78,7 +72,8 @@ export function requireAdminPermission(...permissions: AdminPermission[]) {
     if (!req.user || req.user.role !== 'ADMIN') return next(AppError.forbidden());
     const role = req.user.adminRole ?? 'SUPER_ADMIN';
     const allowed = adminPermissions[role] ?? [];
-    if (!permissions.some((permission) => allowed.includes(permission))) return next(AppError.forbidden());
+    if (!permissions.some((permission) => allowed.includes(permission)))
+      return next(AppError.forbidden());
     next();
   };
 }

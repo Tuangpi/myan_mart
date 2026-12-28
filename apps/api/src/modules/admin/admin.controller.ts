@@ -16,7 +16,11 @@ const adminProductInclude = {
   images: { orderBy: [{ sortOrder: 'asc' as const }, { id: 'asc' as const }] },
 };
 
-export async function listAdminProducts(req: Request, res: Response, next: NextFunction): Promise<void> {
+export async function listAdminProducts(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
   try {
     const parsed = paginationQuerySchema.safeParse(req.query);
     if (!parsed.success) throw parsed.error;
@@ -66,7 +70,11 @@ export async function listAdminProducts(req: Request, res: Response, next: NextF
   }
 }
 
-export async function updateAdminProductStatus(req: Request, res: Response, next: NextFunction): Promise<void> {
+export async function updateAdminProductStatus(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
   try {
     const params = productIdParamSchema.safeParse(req.params);
     if (!params.success) throw params.error;
@@ -86,14 +94,16 @@ export async function updateAdminProductStatus(req: Request, res: Response, next
       draft: 'DRAFT',
     };
     const actionValue = raw.action ?? raw.operation ?? raw.decision;
-    const statusFromAction = typeof actionValue === 'string' ? actionMap[actionValue.toLowerCase()] : undefined;
+    const statusFromAction =
+      typeof actionValue === 'string' ? actionMap[actionValue.toLowerCase()] : undefined;
     const normalized = {
       status: raw.status ?? raw.productStatus ?? raw.state ?? statusFromAction,
       reason: raw.reason,
     };
     const body = adminProductStatusSchema.safeParse(normalized);
     if (!body.success) throw body.error;
-    if (!body.data.reason) throw AppError.unprocessable('A reason is required for product moderation changes');
+    if (!body.data.reason)
+      throw AppError.unprocessable('A reason is required for product moderation changes');
     const existing = await getPrisma().product.findUnique({ where: { id: params.data.id } });
     if (!existing) throw AppError.notFound('Product not found');
     const product = await getPrisma().product.update({
@@ -108,7 +118,12 @@ export async function updateAdminProductStatus(req: Request, res: Response, next
         action: 'product.status.updated',
         entityType: 'product',
         entityId: params.data.id,
-        metadata: { previousStatus: existing.status, status: body.data.status, storeId: product.storeId, reason: body.data.reason },
+        metadata: {
+          previousStatus: existing.status,
+          status: body.data.status,
+          storeId: product.storeId,
+          reason: body.data.reason,
+        },
       },
     });
     res.json({
@@ -131,7 +146,11 @@ export async function updateAdminProductStatus(req: Request, res: Response, next
   }
 }
 
-export async function listAdminOrdersHandler(req: Request, res: Response, next: NextFunction): Promise<void> {
+export async function listAdminOrdersHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
   try {
     const parsed = paginationQuerySchema.safeParse(req.query);
     if (!parsed.success) throw parsed.error;
@@ -142,20 +161,31 @@ export async function listAdminOrdersHandler(req: Request, res: Response, next: 
   }
 }
 
-export async function listAdminPayments(req: Request, res: Response, next: NextFunction): Promise<void> {
+export async function listAdminPayments(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
   try {
     if (!req.user) throw AppError.unauthorized();
     const parsed = paginationQuerySchema.safeParse(req.query);
     if (!parsed.success) throw parsed.error;
-    const data = await listReviewOrders(req.user as AuthUser, parsed.data.page, parsed.data.pageSize);
+    const data = await listReviewOrders(
+      req.user as AuthUser,
+      parsed.data.page,
+      parsed.data.pageSize,
+    );
     res.json({ success: true, data });
   } catch (err) {
     next(err);
   }
 }
 
-
-export async function listAdminAudit(req: Request, res: Response, next: NextFunction): Promise<void> {
+export async function listAdminAudit(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
   try {
     const parsed = paginationQuerySchema.safeParse(req.query);
     if (!parsed.success) throw parsed.error;
@@ -176,7 +206,12 @@ export async function listAdminAudit(req: Request, res: Response, next: NextFunc
           id: log.id,
           actorId: log.actorId,
           actor: log.actor
-            ? { id: log.actor.id, name: log.actor.name, email: log.actor.email, role: log.actor.role }
+            ? {
+                id: log.actor.id,
+                name: log.actor.name,
+                email: log.actor.email,
+                role: log.actor.role,
+              }
             : null,
           action: log.action,
           entityType: log.entityType,
@@ -196,7 +231,11 @@ export async function listAdminAudit(req: Request, res: Response, next: NextFunc
   }
 }
 
-export async function getAdminReport(_req: Request, res: Response, next: NextFunction): Promise<void> {
+export async function getAdminReport(
+  _req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
   try {
     const [
       storesTotal,

@@ -106,11 +106,14 @@ function CatalogContent() {
         if (cancelled) return;
         const nextTotalPages = data.totalPages ?? 0;
         if (nextTotalPages > 0 && page > nextTotalPages) {
-          setSearchParams((current) => {
-            const next = new URLSearchParams(current);
-            next.set('page', String(nextTotalPages));
-            return next;
-          }, { replace: true });
+          setSearchParams(
+            (current) => {
+              const next = new URLSearchParams(current);
+              next.set('page', String(nextTotalPages));
+              return next;
+            },
+            { replace: true },
+          );
           return;
         }
         setProducts(data.items ?? []);
@@ -205,7 +208,10 @@ function CatalogContent() {
               <Select
                 value={sortBy}
                 onChange={(event) => {
-                  updateParams({ sortBy: event.target.value === 'createdAt' ? null : event.target.value, page: '1' });
+                  updateParams({
+                    sortBy: event.target.value === 'createdAt' ? null : event.target.value,
+                    page: '1',
+                  });
                 }}
                 className="pl-9"
                 aria-label={t('catalogPage.sortBy')}

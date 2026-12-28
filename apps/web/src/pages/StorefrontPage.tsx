@@ -61,11 +61,14 @@ function StorefrontContent({ slug }: { slug: string }) {
         );
         if (!controller.signal.aborted) {
           if (listings.totalPages > 0 && page > listings.totalPages) {
-            setSearchParams((current) => {
-              const next = new URLSearchParams(current);
-              next.set('page', String(listings.totalPages));
-              return next;
-            }, { replace: true });
+            setSearchParams(
+              (current) => {
+                const next = new URLSearchParams(current);
+                next.set('page', String(listings.totalPages));
+                return next;
+              },
+              { replace: true },
+            );
             return;
           }
           setStore(profile);

@@ -91,7 +91,18 @@ describe('buyer orders', () => {
   it('routes to history and displays seller groups, snapshots, payment and totals', async () => {
     window.location.hash = '#/orders';
     fetchMock.mockImplementation((url: string) =>
-      Promise.resolve(url === '/api/me' ? response({ id: 'u1', name: 'Buyer', email: 'buyer@example.com', phone: null, role: 'BUYER', status: 'ACTIVE' }) : response(list)),
+      Promise.resolve(
+        url === '/api/me'
+          ? response({
+              id: 'u1',
+              name: 'Buyer',
+              email: 'buyer@example.com',
+              phone: null,
+              role: 'BUYER',
+              status: 'ACTIVE',
+            })
+          : response(list),
+      ),
     );
     render(<App />);
     expect(await screen.findByRole('link', { name: 'MM-ONE' })).toHaveAttribute(
@@ -123,7 +134,16 @@ describe('buyer orders', () => {
   it('routes to detail, shows delivery info and confirms before cancelling', async () => {
     window.location.hash = '#/orders/order-1';
     fetchMock
-      .mockResolvedValueOnce(response({ id: 'u1', name: 'Buyer', email: 'buyer@example.com', phone: null, role: 'BUYER', status: 'ACTIVE' }))
+      .mockResolvedValueOnce(
+        response({
+          id: 'u1',
+          name: 'Buyer',
+          email: 'buyer@example.com',
+          phone: null,
+          role: 'BUYER',
+          status: 'ACTIVE',
+        }),
+      )
       .mockResolvedValueOnce(response(order))
       .mockResolvedValueOnce(response({ ...order, status: 'CANCELLED', canCancel: false }));
     render(<App />);
