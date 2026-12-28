@@ -18,7 +18,7 @@
     "dev:api": "npm run dev --workspace @myanmart/api",
     "dev:web": "npm run dev --workspace @myanmart/web",
     "build": "npm run build --workspace @myanmart/shared && npm run build --workspace @myanmart/api && npm run build --workspace @myanmart/web",
-    "typecheck": "npm run typecheck --workspaces --if-present",
+    "typecheck": "npm run build --workspace @myanmart/shared && npm run typecheck --workspace @myanmart/api && npm run typecheck --workspace @myanmart/web",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
