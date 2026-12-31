@@ -89,10 +89,12 @@ describe('shopping cart UI', () => {
     );
     fireEvent.change(quantity, { target: { value: '3' } });
     fireEvent.click(screen.getByRole('button', { name: 'Update quantity' }));
-    await waitFor(() => expect(screen.getByRole('spinbutton')).toHaveValue(3));
-    expect(JSON.parse(localStorage.getItem('myanmart.guest-cart') ?? '[]')).toEqual([
-      { productId: 'product', quantity: 3 },
-    ]);
+    await waitFor(() => {
+      expect(JSON.parse(localStorage.getItem('myanmart.guest-cart') ?? '[]')).toEqual([
+        { productId: 'product', quantity: 3 },
+      ]);
+      expect(screen.getByRole('button', { name: 'Update quantity' })).toBeEnabled();
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Remove — Tea' }));
     expect(await screen.findByText('Your cart is empty.')).toBeInTheDocument();
     expect(localStorage.getItem('myanmart.guest-cart')).toBeNull();
