@@ -133,25 +133,28 @@ describe('buyer orders', () => {
   });
   it('routes to detail, shows delivery info and confirms before cancelling', async () => {
     window.location.hash = '#/orders/order-1';
-    fetchMock
-      .mockResolvedValueOnce(
-        response({
-          id: 'u1',
-          name: 'Buyer',
-          email: 'buyer@example.com',
-          phone: null,
-          role: 'BUYER',
-          status: 'ACTIVE',
-        }),
-      )
-      .mockResolvedValueOnce(response(order))
-      .mockResolvedValueOnce(response({ ...order, status: 'CANCELLED', canCancel: false }));
+    fetchMock.mockImplementation((url: string) => {
+      if (url === '/api/me')
+        return Promise.resolve(
+          response({
+            id: 'u1',
+            name: 'Buyer',
+            email: 'buyer@example.com',
+            phone: null,
+            role: 'BUYER',
+            status: 'ACTIVE',
+          }),
+        );
+      if (url === '/api/orders/order-1/cancel')
+        return Promise.resolve(response({ ...order, status: 'CANCELLED', canCancel: false }));
+      return Promise.resolve(response(order));
+    });
     render(<App />);
     expect(await screen.findByText('Buyer — 09123456789')).toBeInTheDocument();
     expect(screen.getByText('Call first')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel order' }));
     fireEvent.click(screen.getByRole('button', { name: 'Keep order' }));
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
     fireEvent.click(screen.getByRole('button', { name: 'Cancel order' }));
     fireEvent.click(screen.getByRole('button', { name: 'Yes, cancel order' }));
     expect(await screen.findByText('This order has been cancelled.')).toBeInTheDocument();

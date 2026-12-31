@@ -61,7 +61,12 @@ beforeEach(() => {
         response({ orderCount: 1, deliveredSubtotal: 0, activeSubtotal: 1000 }),
       );
     if (path.includes('payment-instructions'))
-      return Promise.resolve(response({ KBZPAY: 'Account', WAVEPAY: '', BANK_TRANSFER: '' }));
+      return Promise.resolve(
+        response({
+          enabledMethods: ['COD'],
+          instructions: { KBZPAY: '', WAVEPAY: '', BANK_TRANSFER: '' },
+        }),
+      );
     return Promise.resolve(
       response({ items: [order], page: 1, pageSize: 10, total: 2, totalPages: 2 }),
     );
@@ -108,21 +113,25 @@ describe('seller order board', () => {
   });
   it('edits instructions and paginates', async () => {
     render(<SellerOrdersPage />);
-    const instructions = await screen.findByLabelText('KBZPay (manual transfer)');
-    expect(instructions).toHaveAttribute(
+    const label = await screen.findByText('KBZPay (manual transfer)');
+    const textarea = label.closest('label')!.querySelector('textarea')!;
+    expect(textarea).toHaveAttribute(
       'placeholder',
       'Example: Account name, account number, and transfer note',
     );
-    fireEvent.change(instructions, {
+    fireEvent.change(textarea, {
       target: { value: 'New account' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Save instructions' }));
-    expect(await screen.findByText('Payment instructions saved.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save payment settings' }));
+    expect(await screen.findByText('Payment settings saved.')).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/seller/payment-instructions',
       expect.objectContaining({
         method: 'PATCH',
-        body: JSON.stringify({ KBZPAY: 'New account', WAVEPAY: '', BANK_TRANSFER: '' }),
+        body: JSON.stringify({
+          enabledMethods: ['COD'],
+          instructions: { KBZPAY: 'New account', WAVEPAY: '', BANK_TRANSFER: '' },
+        }),
       }),
     );
     await screen.findByText('MM-SELLER');
